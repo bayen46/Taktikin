@@ -1,0 +1,877 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  CameraOff,
+  Image as ImageIcon,
+  PictureInPicture2,
+  Radio,
+  ScanFace,
+  Sparkles,
+  UserRound,
+  X,
+} from 'lucide-react';
+import { AvatarStage } from './components/AvatarStage';
+import { FloatingAvatarPip } from './components/FloatingAvatarPip';
+import {
+  AvatarPanel,
+  BackgroundPanel,
+  TrackingPanel,
+} from './components/InspectorPanels';
+import { ExternalCameraModal, extractExtCamRoomKey } from './components/ExternalCameraModal';
+import { ExternalCameraReceiver } from './components/ExternalCameraReceiver';
+import { LiveStreamPanel } from './components/LiveStreamPanel';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { apiUrl } from './utils/api';
+import {
+  AVATAR_PRESETS,
+  DEFAULT_LIVE_PERSONA,
+  DEFAULT_TRACKING_SETTINGS,
+  EXPRESSION_OPTIONS,
+  generateRoomKey,
+} from './data/presets';
+import { useAvatarRecorder } from './hooks/useAvatarRecorder';
+import { useFaceTracker } from './hooks/useFaceTracker';
+import { useTikTokLive } from './hooks/useTikTokLive';
+import {
+  AvatarConfig,
+  BackgroundConfig,
+  ExpressionId,
+  LiveGesture,
+  LiveMode,
+  LivePersona,
+  StudioTab,
+  TrackingSettings,
+} from './types/vtuber';
+
+const STORAGE_KEYS = {
+  avatar: 'kirovt_avatar_v1',
+  tracking: 'kirovt_tracking_v1',
+  background: 'kirovt_bg_v1',
+  persona: 'kirovt_live_persona_v1',
+  liveMode: 'kirovt_live_mode_v1',
+  extCamKey: 'kirovt_extcam_key_v1',
+};
+
+function loadStored<T extends Record<string, any>>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return { ...fallback };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...fallback };
+    }
+    const result: Record<string, any> = { ...fallback };
+    for (const k of Object.keys(fallback)) {
+      const defVal = fallback[k];
+      const val = (parsed as Record<string, unknown>)[k];
+      if (val === undefined || val === null) continue;
+      if (typeof defVal === 'string' && typeof val === 'string') {
+        result[k] = val;
+      } else if (typeof defVal === 'number' && typeof val === 'number' && Number.isFinite(val)) {
+        result[k] = val;
+      } else if (typeof defVal === 'boolean' && typeof val === 'boolean') {
+        result[k] = val;
+      }
+    }
+    return result as T;
+  } catch {
+    return { ...fallback };
+  }
+}
+
+function generateExtCamKey(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  let out = 'ext-';
+  for (let i = 0; i < 10; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function getInitialUrlParams() {
+  if (typeof window === 'undefined') {
+    return { extCamKey: null as string | null, role: null as string | null, clean: false };
+  }
+  const sp = new URLSearchParams(window.location.search);
+  const rawKey = sp.get('extcam');
+  const extCamKey = rawKey ? extractExtCamRoomKey(rawKey) : null;
+  const role = sp.get('role');
+  const clean = sp.get('clean') === '1';
+  return { extCamKey, role, clean };
+}
+
+export default function App() {
+  const [receiverState, setReceiverState] = useState<{ roomKey: string; clean: boolean } | null>(
+    () => {
+      const p = getInitialUrlParams();
+      if (p.extCamKey && p.role === 'receiver') {
+        return { roomKey: p.extCamKey, clean: p.clean };
+      }
+      return null;
+    }
+  );
+
+  if (receiverState) {
+    return (
+      <ExternalCameraReceiver
+        roomKey={receiverState.roomKey}
+        cleanMode={receiverState.clean}
+        onExit={() => {
+          setReceiverState(null);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }}
+      />
+    );
+  }
+
+  return (
+    <StudioApp
+      onEnterReceiver={(roomKey) => {
+        setReceiverState({ roomKey, clean: false });
+      }}
+    />
+  );
+}
+
+function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => void }) {
+  const [avatar, setAvatar] = useState<AvatarConfig>(() =>
+    loadStored(STORAGE_KEYS.avatar, AVATAR_PRESETS[0])
+  );
+  const [trackingSettings, setTrackingSettings] = useState<TrackingSettings>(() =>
+    loadStored(STORAGE_KEYS.tracking, DEFAULT_TRACKING_SETTINGS)
+  );
+  const [background, setBackground] = useState<BackgroundConfig>(() =>
+    loadStored(STORAGE_KEYS.background, {
+      preset: 'podcast_studio',
+      customColor: '#2B223A',
+    })
+  );
+  const [persona, setPersona] = useState<LivePersona>(() => {
+    const loaded = loadStored<LivePersona>(STORAGE_KEYS.persona, {
+      ...DEFAULT_LIVE_PERSONA,
+      roomKey: generateRoomKey(),
+    });
+    if (!loaded.roomKey || loaded.roomKey === 'kiro-live-default01') {
+      return { ...loaded, roomKey: generateRoomKey() };
+    }
+    return loaded;
+  });
+  const [liveMode, setLiveMode] = useState<LiveMode>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.liveMode);
+      return raw === 'ai' || raw === 'human' ? raw : 'human';
+    } catch {
+      return 'human';
+    }
+  });
+  const [expression, setExpression] = useState<ExpressionId>('neutral');
+  const [activeTab, setActiveTab] = useState<StudioTab>('live');
+  const [mobileSheetTab, setMobileSheetTab] = useState<StudioTab | null>(null);
+  const [pipDismissed, setPipDismissed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showExtCamModal, setShowExtCamModal] = useState(false);
+  const [extCamKey, setExtCamKey] = useState<string>(() => {
+    const p = getInitialUrlParams();
+    if (p.extCamKey && p.role === 'sender') return p.extCamKey;
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.extCamKey);
+      if (saved && /^[a-zA-Z0-9_-]{8,48}$/.test(saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return generateExtCamKey();
+  });
+  const [isExtCamBroadcasting, setIsExtCamBroadcasting] = useState<boolean>(() => {
+    const p = getInitialUrlParams();
+    return Boolean(p.extCamKey && p.role === 'sender');
+  });
+  const [extCamReceivers, setExtCamReceivers] = useState(0);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const gestureRef = useRef<{ type: LiveGesture; startedAt: number }>({
+    type: 'none',
+    startedAt: 0,
+  });
+
+  const triggerGesture = useCallback((type: LiveGesture) => {
+    gestureRef.current = { type, startedAt: performance.now() };
+  }, []);
+
+  const tracker = useFaceTracker(trackingSettings);
+  const recorder = useAvatarRecorder(canvasRef);
+  const live = useTikTokLive({
+    liveMode,
+    persona,
+    onApplyExpression: setExpression,
+    onTriggerGesture: triggerGesture,
+  });
+
+  // Persist user preferences locally
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.avatar, JSON.stringify(avatar));
+    } catch {
+      // ignore quota errors
+    }
+  }, [avatar]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.tracking, JSON.stringify(trackingSettings));
+    } catch {
+      // ignore quota errors
+    }
+  }, [trackingSettings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.background, JSON.stringify(background));
+    } catch {
+      // ignore quota errors
+    }
+  }, [background]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.persona, JSON.stringify(persona));
+    } catch {
+      // ignore quota errors
+    }
+  }, [persona]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.liveMode, liveMode);
+    } catch {
+      // ignore quota errors
+    }
+  }, [liveMode]);
+
+  // Escape exits fullscreen OBS mode
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen) setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreen]);
+
+  // Persist extCamKey
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.extCamKey, extCamKey);
+    } catch {
+      // ignore
+    }
+  }, [extCamKey]);
+
+  // Live sender refs for zero-re-render streaming loop
+  const liveSnapshotRef = useRef({
+    avatar,
+    expression,
+    background,
+    autoBlink: trackingSettings.autoBlink,
+    giftAlert: live.activeGiftAlert,
+    caption: live.stageCaption,
+    showOverlays: persona.showOverlays,
+  });
+  const pushImmediateRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    liveSnapshotRef.current = {
+      avatar,
+      expression,
+      background,
+      autoBlink: trackingSettings.autoBlink,
+      giftAlert: live.activeGiftAlert,
+      caption: live.stageCaption,
+      showOverlays: persona.showOverlays,
+    };
+    // Immediately dispatch updated feature state (name, color, expression, bg, caption, gift)
+    pushImmediateRef.current?.();
+  }, [
+    avatar,
+    expression,
+    background,
+    trackingSettings.autoBlink,
+    live.activeGiftAlert,
+    live.stageCaption,
+    persona.showOverlays,
+  ]);
+
+  // Accelerated real-time push: <1ms local BroadcastChannel + instant event-driven ~30Hz HTTP relay
+  useEffect(() => {
+    if (!isExtCamBroadcasting) {
+      pushImmediateRef.current = null;
+      setExtCamReceivers(0);
+      return;
+    }
+
+    let cancelled = false;
+    let inFlight = false;
+    let dirtyQueued = false;
+    let timer = 0;
+    let activeAbort: AbortController | null = null;
+    let channel: BroadcastChannel | null = null;
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel(`kirovt_extcam_${extCamKey}`);
+      } catch {
+        channel = null;
+      }
+    }
+
+    const buildPayload = () => {
+      const snap = liveSnapshotRef.current;
+      return {
+        ts: Date.now(),
+        roomKey: extCamKey,
+        tracking: tracker.trackingRef.current,
+        avatar: snap.avatar,
+        expression: snap.expression,
+        background: snap.background,
+        autoBlink: snap.autoBlink,
+        giftAlert: snap.showOverlays ? snap.giftAlert : undefined,
+        caption: snap.showOverlays ? snap.caption : undefined,
+      };
+    };
+
+    const pushFrame = async (force = false) => {
+      if (cancelled) return;
+      const payload = buildPayload();
+
+      // Instant sub-millisecond delivery to receiver/OBS tabs on the same device
+      try {
+        channel?.postMessage(payload);
+      } catch {
+        // ignore closed channel
+      }
+
+      if (inFlight) {
+        if (force) dirtyQueued = true;
+        return;
+      }
+
+      inFlight = true;
+      dirtyQueued = false;
+      const controller = new AbortController();
+      activeAbort = controller;
+      const timeoutId = window.setTimeout(() => controller.abort(), 1800);
+
+      try {
+        const res = await fetch(apiUrl('/api/extcam/push'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          signal: controller.signal,
+          body: JSON.stringify(payload),
+        });
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          if (typeof data.receivers === 'number') setExtCamReceivers(data.receivers);
+        }
+      } catch {
+        // ignore transient network blip or timeout
+      } finally {
+        window.clearTimeout(timeoutId);
+        if (activeAbort === controller) activeAbort = null;
+        inFlight = false;
+        if (dirtyQueued && !cancelled) {
+          dirtyQueued = false;
+          void pushFrame(false);
+        }
+      }
+    };
+
+    pushImmediateRef.current = () => {
+      void pushFrame(true);
+    };
+
+    void pushFrame(true);
+    timer = window.setInterval(() => {
+      void pushFrame(false);
+    }, 33);
+
+    return () => {
+      cancelled = true;
+      pushImmediateRef.current = null;
+      activeAbort?.abort();
+      window.clearInterval(timer);
+      try {
+        channel?.close();
+      } catch {
+        // ignore
+      }
+    };
+  }, [isExtCamBroadcasting, extCamKey, tracker.trackingRef]);
+
+  const handleToggleCamera = () => {
+    if (tracker.isCameraActive || tracker.isAudioActive) {
+      tracker.stopTracking();
+    } else {
+      tracker.startTracking('camera_audio');
+    }
+  };
+
+  const handleUpdateAvatar = (patch: Partial<AvatarConfig>) => {
+    setAvatar((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleUpdateTracking = (patch: Partial<TrackingSettings>) => {
+    setTrackingSettings((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleUpdateBackground = (patch: Partial<BackgroundConfig>) => {
+    setBackground((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleUpdatePersona = (patch: Partial<LivePersona>) => {
+    setPersona((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleMobileTabClick = (tab: StudioTab) => {
+    setPipDismissed(false);
+    if (tab === 'stage') {
+      setMobileSheetTab(null);
+      setActiveTab('stage');
+    } else {
+      setActiveTab(tab);
+      setMobileSheetTab((prev) => (prev === tab ? null : tab));
+    }
+  };
+
+  const showAutoPip =
+    !isFullscreen && mobileSheetTab !== null && trackingSettings.autoPip && !pipDismissed;
+
+  const isStreamingActive = tracker.isCameraActive || tracker.isAudioActive;
+
+  const renderPanelContent = (tab: StudioTab) => {
+    if (tab === 'live') {
+      return (
+        <LiveStreamPanel
+          liveMode={liveMode}
+          persona={persona}
+          events={live.events}
+          stats={live.stats}
+          isAiBusy={live.isAiBusy}
+          isSpeaking={live.isSpeaking}
+          aiError={live.aiError}
+          sseConnected={live.sseConnected}
+          availableVoices={live.availableVoices}
+          tiktokStatus={live.tiktokStatus}
+          onChangeMode={setLiveMode}
+          onUpdatePersona={handleUpdatePersona}
+          onRefreshVoices={live.refreshVoices}
+          onPreviewVoice={live.previewVoice}
+          onConnectTikTok={live.connectByUsername}
+          onDisconnectTikTok={live.disconnectTikTok}
+          onEnqueueEvent={live.enqueueEvent}
+          onReplyWithAi={live.replyManuallyWithAi}
+          onSpeakCustomMessage={live.speakCustomMessage}
+          onGreetViewer={live.greetViewer}
+          onPinComment={live.pinCommentToStage}
+          onReadAloud={live.readEventAloud}
+          onMarkRead={live.markEventRead}
+          onStopSpeaking={live.stopSpeaking}
+          onClearEvents={live.clearEvents}
+          onClearAiError={live.clearAiError}
+          onQuickReaction={(exp, gesture) => {
+            setExpression(exp);
+            triggerGesture(gesture);
+          }}
+        />
+      );
+    }
+    if (tab === 'tracking') {
+      return (
+        <TrackingPanel
+          settings={trackingSettings}
+          activeSource={tracker.activeSource}
+          isCameraActive={tracker.isCameraActive}
+          isAudioActive={tracker.isAudioActive}
+          audioLevel={tracker.audioLevel}
+          cameraMouthLevel={tracker.cameraMouthLevel}
+          calibrationStatus={tracker.calibrationStatus}
+          isCalibrated={tracker.isCalibrated}
+          isMouthCalibrated={tracker.isMouthCalibrated}
+          errorMessage={tracker.errorMessage}
+          onUpdateSettings={handleUpdateTracking}
+          onStartTracking={tracker.startTracking}
+          onCalibrate={tracker.calibrateCenter}
+          onCalibrateMouthOpen={tracker.calibrateMouthOpen}
+          onResetCalibration={tracker.resetCalibration}
+          onClearError={tracker.clearError}
+        />
+      );
+    }
+    if (tab === 'background') {
+      return (
+        <BackgroundPanel
+          background={background}
+          isRecording={recorder.isRecording}
+          recordingSeconds={recorder.recordingSeconds}
+          recordError={recorder.recordError}
+          isExtCamBroadcasting={isExtCamBroadcasting}
+          extCamReceivers={extCamReceivers}
+          onOpenExtCam={() => setShowExtCamModal(true)}
+          onChange={handleUpdateBackground}
+          onSnapshot={() => recorder.takeSnapshot(avatar.name.trim() || 'Avatar')}
+          onToggleRecord={() => recorder.toggleRecording(avatar.name.trim() || 'Avatar')}
+        />
+      );
+    }
+    return (
+      <AvatarPanel
+        avatar={avatar}
+        hostName={persona.hostName}
+        onChange={handleUpdateAvatar}
+        onSyncHostName={(nextName) => handleUpdatePersona({ hostName: nextName })}
+        onSelectPreset={(preset) => {
+          const wasSynced =
+            avatar.name.trim().toLowerCase() === persona.hostName.trim().toLowerCase();
+          setAvatar({ ...preset });
+          if (wasSynced) {
+            handleUpdatePersona({ hostName: preset.name });
+          }
+        }}
+      />
+    );
+  };
+
+  const panelTitle: Record<StudioTab, string> = {
+    stage: 'Kustom Avatar',
+    live: 'Live Stream TikTok',
+    avatar: 'Kustom Avatar',
+    tracking: 'Pelacakan Wajah & Audio',
+    background: 'Latar & Ekspor',
+  };
+
+  const navItems: {
+    id: StudioTab;
+    label: string;
+    shortLabel: string;
+    icon: React.ReactNode;
+  }[] = [
+    {
+      id: 'stage',
+      label: 'Panggung',
+      shortLabel: 'Panggung',
+      icon: <Sparkles className="h-[20px] w-[20px]" />,
+    },
+    {
+      id: 'live',
+      label: 'Live TikTok',
+      shortLabel: 'Live',
+      icon: <Radio className="h-[20px] w-[20px]" />,
+    },
+    {
+      id: 'avatar',
+      label: 'Avatar',
+      shortLabel: 'Avatar',
+      icon: <UserRound className="h-[20px] w-[20px]" />,
+    },
+    {
+      id: 'tracking',
+      label: 'Pelacakan',
+      shortLabel: 'Lacak',
+      icon: <ScanFace className="h-[20px] w-[20px]" />,
+    },
+    {
+      id: 'background',
+      label: 'Latar',
+      shortLabel: 'Latar',
+      icon: <ImageIcon className="h-[20px] w-[20px]" />,
+    },
+  ];
+
+  return (
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#0F1115] text-[#F4F5F7]">
+      {!isFullscreen && <OfflineIndicator />}
+
+      {/* Top Navigation Bar (Compact 52px, 3-zone contract) */}
+      {!isFullscreen && (
+        <header className="z-30 flex h-[52px] shrink-0 items-center justify-between gap-4 border-b border-white/8 bg-[#0F1115]/95 px-4 backdrop-blur-md lg:gap-8 lg:px-6">
+          {/* Zone 1: Brand wordmark */}
+          <span className="font-display text-lg font-bold tracking-tight text-[#F4F5F7] whitespace-nowrap shrink-0">
+            Taktikin
+          </span>
+
+          {/* Zone 2: Desktop single-line tab nav */}
+          <nav
+            aria-label="Navigasi Studio"
+            className="hidden items-center gap-6 text-sm font-medium lg:flex"
+          >
+            {navItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`relative py-3 transition-colors whitespace-nowrap shrink-0 ${
+                    active ? 'text-white' : 'text-[#9AA0AD] hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                  {active && (
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FF5C77]" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Primary camera action */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:block">
+              <PWAInstallButton variant="compact" />
+            </div>
+            <button
+              onClick={handleToggleCamera}
+              className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
+                isStreamingActive
+                  ? 'bg-[#2A2F3A] text-white hover:bg-[#353B48]'
+                  : 'bg-[#FF5C77] text-white hover:bg-[#FF4262]'
+              }`}
+            >
+              {isStreamingActive ? (
+                <>
+                  <CameraOff className="h-3.5 w-3.5" />
+                  <span>Stop</span>
+                </>
+              ) : (
+                <>
+                  <Camera className="h-3.5 w-3.5" />
+                  <span>Aktifkan Kamera</span>
+                </>
+              )}
+            </button>
+          </div>
+        </header>
+      )}
+
+      {/* Inline error toast banner if camera fails while sheet is closed */}
+      {!isFullscreen &&
+        tracker.errorMessage &&
+        mobileSheetTab !== 'tracking' &&
+        activeTab !== 'tracking' && (
+          <div className="z-20 flex items-center justify-between gap-3 border-b border-amber-400/20 bg-amber-500/12 px-4 py-2 text-xs text-amber-100">
+            <span className="truncate">{tracker.errorMessage}</span>
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                onClick={() => {
+                  setActiveTab('tracking');
+                  setMobileSheetTab('tracking');
+                }}
+                className="font-semibold text-amber-300 underline"
+              >
+                Atur
+              </button>
+              <button
+                onClick={tracker.clearError}
+                className="text-amber-200/80 hover:text-white"
+                aria-label="Tutup pesan"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* Main Workspace */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Left / Main Stage Column */}
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="relative min-h-0 flex-1">
+            <AvatarStage
+              canvasRef={canvasRef}
+              videoRef={tracker.videoRef}
+              previewCanvasRef={tracker.previewCanvasRef}
+              trackingRef={tracker.trackingRef}
+              aiSpeakingRef={live.aiSpeakingRef}
+              gestureRef={gestureRef}
+              avatar={avatar}
+              expression={expression}
+              background={background}
+              settings={trackingSettings}
+              activeSource={tracker.activeSource}
+              isCameraActive={tracker.isCameraActive}
+              isLoadingModel={tracker.isLoadingModel}
+              faceDetected={tracker.faceDetected}
+              trackingFps={tracker.trackingFps}
+              calibrationStatus={tracker.calibrationStatus}
+              isFullscreen={isFullscreen}
+              isRecording={recorder.isRecording}
+              recordingSeconds={recorder.recordingSeconds}
+              isExtCamBroadcasting={isExtCamBroadcasting}
+              showOverlays={persona.showOverlays}
+              activeGiftAlert={live.activeGiftAlert}
+              stageCaption={live.stageCaption}
+              onDismissCaption={live.clearCaption}
+              onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+              onSnapshot={() => recorder.takeSnapshot(avatar.name.trim() || 'Avatar')}
+              onToggleRecord={() => recorder.toggleRecording(avatar.name.trim() || 'Avatar')}
+              onCalibrate={tracker.calibrateCenter}
+              onOpenExtCam={() => setShowExtCamModal(true)}
+            />
+          </div>
+
+          {/* Expression Quick Bar (Natural Thumb Zone above Mobile Tab Bar) */}
+          {!isFullscreen && (
+            <div className="shrink-0 border-t border-white/8 bg-[#12151C] px-3 py-2.5 lg:px-5">
+              <div className="studio-scroll flex items-center gap-2 overflow-x-auto pb-0.5">
+                {EXPRESSION_OPTIONS.map((exp) => {
+                  const active = expression === exp.id;
+                  return (
+                    <button
+                      key={exp.id}
+                      onClick={() => setExpression(exp.id)}
+                      className={`min-h-[40px] shrink-0 rounded-xl px-3.5 text-xs font-medium transition-colors whitespace-nowrap active:scale-95 ${
+                        active
+                          ? 'bg-[#FF5C77] text-white'
+                          : 'bg-[#1E222B] text-[#C8CDD8] hover:bg-[#272C38] hover:text-white'
+                      }`}
+                    >
+                      {exp.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Spacer for fixed mobile bottom tab bar */}
+          {!isFullscreen && <div className="h-16 shrink-0 lg:hidden pb-safe" />}
+        </main>
+
+        {/* Desktop Right Inspector Dock */}
+        {!isFullscreen && (
+          <aside className="hidden w-[380px] shrink-0 flex-col border-l border-white/8 bg-[#161920] lg:flex">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/8 px-5">
+              <h2 className="font-display text-sm font-semibold text-[#F4F5F7]">
+                {panelTitle[activeTab]}
+              </h2>
+              <span className="text-xs text-[#6C7280]">
+                {activeTab === 'live'
+                  ? liveMode === 'ai'
+                    ? 'Mode AI'
+                    : 'Mode Human'
+                  : avatar.name.trim() || 'Avatar'}
+              </span>
+            </div>
+            <div className="studio-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">
+              {renderPanelContent(activeTab)}
+            </div>
+          </aside>
+        )}
+      </div>
+
+      {/* Auto Floating PiP when mobile menu sheet covers the avatar */}
+      {showAutoPip && (
+        <FloatingAvatarPip
+          sourceCanvasRef={canvasRef}
+          isLiveActive={isStreamingActive || liveMode === 'ai'}
+          isSpeaking={live.isSpeaking}
+          hasGiftAlert={Boolean(live.activeGiftAlert)}
+          label={avatar.name.trim() || 'Avatar'}
+          onExpandToStage={() => {
+            setMobileSheetTab(null);
+            setActiveTab('stage');
+          }}
+          onDismiss={() => setPipDismissed(true)}
+        />
+      )}
+
+      {/* Mobile Slide-Up Bottom Sheet */}
+      {!isFullscreen && mobileSheetTab && (
+        <div className="fixed inset-x-0 bottom-16 z-30 flex max-h-[60vh] flex-col rounded-t-3xl border-t border-white/10 bg-[#161920]/98 shadow-2xl backdrop-blur-lg lg:hidden">
+          <div className="flex shrink-0 flex-col items-center border-b border-white/8 px-4 pb-3 pt-2.5">
+            <div className="mb-2 h-1 w-10 rounded-full bg-white/20" />
+            <div className="flex w-full items-center justify-between">
+              <h2 className="font-display text-sm font-semibold text-[#F4F5F7]">
+                {panelTitle[mobileSheetTab]}
+              </h2>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => {
+                    if (!trackingSettings.autoPip) {
+                      handleUpdateTracking({ autoPip: true });
+                      setPipDismissed(false);
+                    } else if (pipDismissed) {
+                      setPipDismissed(false);
+                    } else {
+                      setPipDismissed(true);
+                    }
+                  }}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+                    showAutoPip
+                      ? 'bg-[#FF5C77]/15 text-[#FF8FA3]'
+                      : 'text-[#9AA0AD] hover:bg-white/8 hover:text-white'
+                  }`}
+                  aria-label={showAutoPip ? 'Sembunyikan PiP' : 'Tampilkan PiP'}
+                  title={showAutoPip ? 'Sembunyikan PiP' : 'Tampilkan PiP'}
+                >
+                  <PictureInPicture2 className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => setMobileSheetTab(null)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#9AA0AD] hover:bg-white/8 hover:text-white"
+                  aria-label="Tutup panel"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="studio-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            {renderPanelContent(mobileSheetTab)}
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Fixed Bottom Tab Bar */}
+      {!isFullscreen && (
+        <nav
+          aria-label="Navigasi Bawah"
+          className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-5 items-center border-t border-white/8 bg-[#0F1115]/95 backdrop-blur-md lg:hidden pb-safe"
+        >
+          {navItems.map((item) => {
+            const active =
+              item.id === 'stage' ? mobileSheetTab === null : mobileSheetTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => handleMobileTabClick(item.id)}
+                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
+                  active ? 'text-[#FF5C77]' : 'text-[#9AA0AD] hover:text-white'
+                }`}
+              >
+                {item.icon}
+                <span className="text-[10px] font-medium tracking-tight">{item.shortLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      {/* External Camera QR Pairing & Scanner Modal */}
+      {!isFullscreen && showExtCamModal && (
+        <ExternalCameraModal
+          roomKey={extCamKey}
+          isBroadcasting={isExtCamBroadcasting}
+          receiverCount={extCamReceivers}
+          onClose={() => setShowExtCamModal(false)}
+          onSetBroadcasting={setIsExtCamBroadcasting}
+          onConnectRoomKey={(nextKey, startBroadcast) => {
+            setExtCamKey(nextKey);
+            if (startBroadcast) setIsExtCamBroadcasting(true);
+          }}
+          onRegenerateKey={() => setExtCamKey(generateExtCamKey())}
+          onOpenReceiverPreview={() => {
+            setShowExtCamModal(false);
+            onEnterReceiver(extCamKey);
+          }}
+        />
+      )}
+    </div>
+  );
+}

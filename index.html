@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Taktikin — Studio VTuber Ringan Real-Time</title>
+    <meta
+      name="description"
+      content="Aplikasi VTuber ringan untuk Android 8+ dengan pelacakan wajah real-time, lip-sync audio, avatar 2D kustom, dan latar chroma key."
+    />
+    <meta property="og:title" content="Taktikin — Studio VTuber Ringan Real-Time" />
+    <meta
+      property="og:description"
+      content="Aplikasi VTuber ringan untuk Android 8+ dengan pelacakan wajah real-time, lip-sync audio, avatar 2D kustom, dan latar chroma key."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0F1115" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Taktikin" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#0F1115] text-[#F4F5F7] antialiased selection:bg-[#FF5C77]/30 selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (function () {
+        var shown = false;
+        function showBootRecovery(reason) {
+          if (shown || window.__kirovtBooted) return;
+          var root = document.getElementById('root');
+          if (root && root.childElementCount > 0) return;
+          shown = true;
+          var wrap = document.createElement('div');
+          wrap.style.cssText =
+            'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:#0F1115;color:#F4F5F7;font-family:system-ui,-apple-system,sans-serif;';
+          var card = document.createElement('div');
+          card.style.cssText =
+            'max-width:380px;width:100%;background:#161920;border:1px solid rgba(255,255,255,0.1);border-radius:16px;padding:22px;box-sizing:border-box;';
+          var h = document.createElement('h1');
+          h.textContent = 'Taktikin Gagal Dimuat';
+          h.style.cssText = 'margin:0 0 8px;font-size:17px;font-weight:700;color:#fff;';
+          var p = document.createElement('p');
+          p.textContent =
+            reason ||
+            'Skrip aplikasi gagal dimuat atau cache browser lama masih tersimpan. Ketuk tombol di bawah untuk membersihkan cache dan memuat ulang.';
+          p.style.cssText = 'margin:0 0 16px;font-size:13px;line-height:1.5;color:#9AA0AD;';
+          var btn = document.createElement('button');
+          btn.textContent = 'Bersihkan Cache & Muat Ulang';
+          btn.style.cssText =
+            'width:100%;min-height:44px;border:0;border-radius:12px;background:#FF5C77;color:#fff;font-size:13px;font-weight:600;cursor:pointer;';
+          btn.onclick = function () {
+            Promise.resolve()
+              .then(function () {
+                if ('serviceWorker' in navigator) {
+                  return navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                  });
+                }
+              })
+              .then(function () {
+                if (window.caches) {
+                  return caches.keys().then(function (keys) {
+                    return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                  });
+                }
+              })
+              .finally(function () {
+                window.location.reload();
+              });
+          };
+          card.appendChild(h);
+          card.appendChild(p);
+          card.appendChild(btn);
+          wrap.appendChild(card);
+          document.body.appendChild(wrap);
+        }
+
+        window.addEventListener(
+          'error',
+          function (e) {
+            if (!window.__kirovtBooted) {
+              var msg = e && e.message ? 'Gagal memuat skrip: ' + e.message : '';
+              window.setTimeout(function () {
+                showBootRecovery(msg);
+              }, 350);
+            }
+          },
+          true
+        );
+
+        window.setTimeout(function () {
+          showBootRecovery('');
+        }, 7000);
+      })();
+    </script>
+  </body>
+</html>

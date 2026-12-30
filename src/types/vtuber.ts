@@ -1,0 +1,191 @@
+export type HairStyle = 'bob' | 'twintails' | 'long' | 'wolf';
+export type EyeStyle = 'round' | 'sharp' | 'bright';
+export type AccessoryType = 'none' | 'cat_ears' | 'fox_ears' | 'headphones' | 'glasses' | 'ribbon';
+export type OutfitStyle = 'hoodie' | 'sailor' | 'jacket';
+export type ExpressionId = 'neutral' | 'happy' | 'surprised' | 'shy' | 'wink' | 'sad' | 'angry';
+
+export interface AvatarConfig {
+  id: string;
+  name: string;
+  hairStyle: HairStyle;
+  eyeStyle: EyeStyle;
+  accessory: AccessoryType;
+  outfit: OutfitStyle;
+  hairColor: string;
+  hairAccentColor: string;
+  eyeColor: string;
+  skinColor: string;
+  outfitColor: string;
+  outfitAccentColor: string;
+  accessoryColor: string;
+  scale: number;
+  offsetY: number;
+}
+
+export interface TrackingState {
+  // Normalized -1..1 head rotation
+  headYaw: number;
+  headPitch: number;
+  headRoll: number;
+  // Normalized -1..1 eye gaze
+  gazeX: number;
+  gazeY: number;
+  // 0 = open, 1 = closed
+  blinkLeft: number;
+  blinkRight: number;
+  // 0 = closed, 1 = wide open
+  mouthOpen: number;
+  // -1 = frown, 0 = neutral, 1 = wide smile
+  mouthSmile: number;
+  // 0..1 rounded "O/U" mouth
+  mouthPucker: number;
+  // -1 = furrowed, 0 = neutral, 1 = raised
+  browLeft: number;
+  browRight: number;
+  // Optional head shift for subtle parallax
+  posX: number;
+  posY: number;
+}
+
+export type TrackingResolution = '240p' | '360p' | '480p';
+export type TrackingDelegate = 'CPU' | 'GPU';
+export type TrackingSource = 'manual' | 'camera' | 'audio' | 'camera_audio';
+
+export interface TrackingSettings {
+  resolution: TrackingResolution;
+  targetFps: 15 | 24 | 30 | 60;
+  delegate: TrackingDelegate;
+  smoothing: number; // 0.1 (snappy) to 0.85 (very smooth)
+  mirror: boolean;
+  facingMode: 'user' | 'environment';
+  mouthSensitivity: number; // 0.5 to 2.5
+  headSensitivity: number; // 0.5 to 2.0
+  audioThreshold: number; // 0.01 to 0.2
+  autoBlink: boolean;
+  autoPip: boolean;
+  showCameraPreview: boolean;
+  showLandmarks: boolean;
+}
+
+export type BackgroundPresetId =
+  | 'podcast_studio'
+  | 'studio_dark'
+  | 'studio_light'
+  | 'chroma_green'
+  | 'chroma_blue'
+  | 'transparent'
+  | 'custom';
+
+export interface BackgroundConfig {
+  preset: BackgroundPresetId;
+  customColor: string;
+}
+
+export type StudioTab = 'stage' | 'live' | 'avatar' | 'tracking' | 'background';
+
+export type LiveMode = 'ai' | 'human';
+export type LiveEventType = 'comment' | 'gift' | 'like' | 'follow' | 'share' | 'join';
+export type LiveGesture = 'none' | 'bounce' | 'nod' | 'wave';
+
+export interface GiftItem {
+  id: string;
+  name: string;
+  coins: number;
+}
+
+export interface LiveEvent {
+  id: string;
+  type: LiveEventType;
+  user: string;
+  text: string;
+  giftName?: string;
+  coins?: number;
+  repeatCount?: number;
+  timestamp: number;
+  source: 'webhook' | 'tiktok' | 'manual';
+  aiReply?: string;
+  aiExpression?: ExpressionId;
+  aiGesture?: LiveGesture;
+  status: 'queued' | 'processing' | 'done' | 'error';
+  readByHuman?: boolean;
+}
+
+export type VoiceGender = 'auto' | 'female' | 'male';
+
+export type GeminiTtsVoice = '' | 'Puck' | 'Charon' | 'Kore' | 'Fenrir' | 'Zephyr';
+
+export interface LivePersona {
+  hostName: string;
+  style: string;
+  topic: string;
+  slogan: string;
+  comedyLevel: number;
+  customInstruction: string;
+  autoReply: boolean;
+  fastReplyMode: boolean;
+  ttsEnabled: boolean;
+  voiceGender: VoiceGender;
+  geminiTtsVoice: GeminiTtsVoice;
+  ttsVoiceStyleDesc: string;
+  speechRate: number;
+  speechPitch: number;
+  speechVolume: number;
+  speechVoiceURI: string;
+  showOverlays: boolean;
+  roomKey: string;
+  tiktokUsername: string;
+}
+
+export type TikTokConnectionPhase =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'ended'
+  | 'error';
+
+export interface TikTokConnectionStatus {
+  state: TikTokConnectionPhase;
+  username: string;
+  roomId?: string;
+  viewerCount: number;
+  totalLikes: number;
+  error?: string;
+  connectedAt?: number;
+}
+
+export interface GiftAlertBanner {
+  id: string;
+  user: string;
+  giftName: string;
+  repeatCount: number;
+  totalCoins: number;
+}
+
+export interface StageCaption {
+  id: string;
+  label: string;
+  text: string;
+  kind: 'ai' | 'pinned';
+}
+
+export type CalibrationStatus =
+  | 'idle'
+  | 'sampling_neutral'
+  | 'sampling_mouth_open'
+  | 'ready';
+
+export interface TrackingCalibration {
+  yawOffset: number;
+  pitchOffset: number;
+  rollOffset: number;
+  posXOffset: number;
+  posYOffset: number;
+  gazeXOffset: number;
+  gazeYOffset: number;
+  smileOffset: number;
+  jawOpenOffset: number;
+  lipGapOffset: number;
+  mouthRangeScale: number;
+  isCalibrated: boolean;
+  isMouthRangeCalibrated: boolean;
+}

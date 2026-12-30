@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0F1115"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="#161920" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="4"/>
+  <!-- Stylized VTuber cat-ear headphones mark -->
+  <path d="M150 205 L168 118 L236 168 Z" fill="#FF5C77"/>
+  <path d="M362 205 L344 118 L276 168 Z" fill="#FF5C77"/>
+  <ellipse cx="256" cy="272" rx="124" ry="116" fill="#F4F5F7"/>
+  <!-- Bangs silhouette -->
+  <path d="M132 260 C134 176 188 134 256 134 C324 134 378 176 380 260 L356 226 L326 254 L290 210 L256 248 L222 210 L186 254 L156 226 Z" fill="#1E222B"/>
+  <!-- Expressive eyes -->
+  <ellipse cx="206" cy="278" rx="18" ry="26" fill="#161920"/>
+  <ellipse cx="306" cy="278" rx="18" ry="26" fill="#161920"/>
+  <circle cx="212" cy="268" r="6" fill="#FF5C77"/>
+  <circle cx="312" cy="268" r="6" fill="#FF5C77"/>
+  <!-- Smile -->
+  <path d="M236 330 Q256 350 276 330" stroke="#FF5C77" stroke-width="10" stroke-linecap="round" fill="none"/>
+</svg>

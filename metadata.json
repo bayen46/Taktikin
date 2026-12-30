@@ -1,0 +1,6 @@
+{
+  "name": "KiroVT",
+  "description": "Aplikasi VTuber ringan untuk Android 8+ dengan pelacakan wajah real-time, lip-sync audio, avatar 2D kustom, dan latar chroma key.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
