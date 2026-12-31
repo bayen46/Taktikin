@@ -1,0 +1,506 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Globe,
+  Link2,
+  Loader2,
+  RefreshCw,
+  Settings,
+  X,
+} from 'lucide-react';
+import {
+  getApiBaseUrl,
+  getSuggestedPublicBackendUrl,
+  isAiStudioPreviewUrl,
+  isLocalhostOrigin,
+  isNativeApk,
+  setCustomApiBaseUrl,
+} from '../utils/api';
+import {
+  applyPendingUpdateNow,
+  checkForUpdatesNow,
+  jumpToLiveOta,
+  switchToOfflineApkBundle,
+  toggleLiveOtaMode,
+  useAutoUpdateState,
+} from '../utils/autoUpdate';
+
+interface SettingsModalProps {
+  roomKey: string;
+  onRegenerateRoomKey: () => void;
+  onReconnectServer?: () => void;
+  onClose: () => void;
+}
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  roomKey,
+  onRegenerateRoomKey,
+  onReconnectServer,
+  onClose,
+}) => {
+  const [showWebhookConfig, setShowWebhookConfig] = useState(false);
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [copiedKey, setCopiedKey] = useState(false);
+  const [copiedServerUrl, setCopiedServerUrl] = useState(false);
+
+  const [serverUrlInput, setServerUrlInput] = useState(() => {
+    const suggested = getSuggestedPublicBackendUrl();
+    if (suggested) return suggested;
+    const base = getApiBaseUrl();
+    if (base && !isAiStudioPreviewUrl(base)) return base;
+    if (typeof window !== 'undefined' && !isNativeApk()) {
+      return window.location.origin;
+    }
+    return base;
+  });
+  const [serverCheckStatus, setServerCheckStatus] = useState<{
+    kind: 'idle' | 'checking' | 'ok' | 'error';
+    message: string;
+  }>({ kind: 'idle', message: '' });
+
+  const updateState = useAutoUpdateState();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const activeBaseOrigin =
+    getApiBaseUrl() || (typeof window !== 'undefined' ? window.location.origin : '');
+  const webhookUrl = activeBaseOrigin
+    ? `${activeBaseOrigin}/api/tiktok-live/event`
+    : '/api/tiktok-live/event';
+
+  const samplePayload = JSON.stringify(
+    {
+      roomKey,
+      type: 'gift',
+      user: 'Budi',
+      giftName: 'Mawar',
+      coins: 1,
+      repeatCount: 5,
+    },
+    null,
+    2
+  );
+
+  const handleCopyPayload = () => {
+    navigator.clipboard
+      ?.writeText(`POST ${webhookUrl}\nContent-Type: application/json\n\n${samplePayload}`)
+      .then(() => {
+        setCopiedKey(true);
+        window.setTimeout(() => setCopiedKey(false), 2000);
+      })
+      .catch(() => {});
+  };
+
+  const testAndSaveServerUrl = async (rawUrl: string) => {
+    try {
+      const saved = setCustomApiBaseUrl(rawUrl);
+      if (saved) setServerUrlInput(saved);
+      const target = saved || getApiBaseUrl();
+      setServerCheckStatus({ kind: 'checking', message: 'Memeriksa koneksi server...' });
+      onReconnectServer?.();
+      const healthUrl = target ? `${target}/api/health` : '/api/health';
+      const res = await fetch(healthUrl, { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        let resolvedUrl = saved || target;
+        if (
+          !saved &&
+          typeof data.publicUrl === 'string' &&
+          data.publicUrl &&
+          !isAiStudioPreviewUrl(data.publicUrl)
+        ) {
+          const autoSaved = setCustomApiBaseUrl(data.publicUrl);
+          if (autoSaved) {
+            setServerUrlInput(autoSaved);
+            resolvedUrl = autoSaved;
+          }
+        }
+        if (
+          updateState.isBundledApk &&
+          updateState.otaEnabled &&
+          resolvedUrl &&
+          !isAiStudioPreviewUrl(resolvedUrl) &&
+          !isLocalhostOrigin(resolvedUrl)
+        ) {
+          setServerCheckStatus({
+            kind: 'ok',
+            message: 'Terhubung! Membuka versi terbaru tanpa install ulang...',
+          });
+          void jumpToLiveOta(resolvedUrl, { silent: false });
+          return;
+        }
+        setServerCheckStatus({
+          kind: 'ok',
+          message: 'Terhubung ke server. Koneksi Wi-Fi & Data Seluler siap dipakai.',
+        });
+      } else {
+        setServerCheckStatus({
+          kind: 'error',
+          message: `Server merespons HTTP ${res.status}. Pastikan URL mengarah ke server Taktikin yang aktif.`,
+        });
+      }
+    } catch (err) {
+      const target = rawUrl.trim() || getApiBaseUrl();
+      if (err instanceof Error && err.message.startsWith('Format URL')) {
+        setServerCheckStatus({ kind: 'error', message: err.message });
+      } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setServerCheckStatus({
+          kind: 'error',
+          message: 'Perangkat sedang offline. Aktifkan Wi-Fi atau Data Seluler.',
+        });
+      } else if (isNativeApk() && isAiStudioPreviewUrl(target)) {
+        setServerCheckStatus({
+          kind: 'error',
+          message:
+            'URL preview AI Studio memblokir akses dari APK. Publish aplikasi dulu lalu tempel URL publiknya di sini.',
+        });
+      } else {
+        setServerCheckStatus({
+          kind: 'error',
+          message:
+            'Tidak dapat menghubungi server. Periksa URL server dan izin Wi-Fi / Data Seluler.',
+        });
+      }
+    }
+  };
+
+  const handleSaveAndTestServer = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    await testAndSaveServerUrl(serverUrlInput);
+  };
+
+  const handleAutoFillServer = async () => {
+    const suggested = getSuggestedPublicBackendUrl();
+    if (suggested && !isAiStudioPreviewUrl(suggested)) {
+      setServerUrlInput(suggested);
+      await testAndSaveServerUrl(suggested);
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+      try {
+        const clip = (await navigator.clipboard.readText()).trim();
+        if (clip && /(?:https?:\/\/|\.run\.app|:\d{2,5})/i.test(clip)) {
+          setServerUrlInput(clip);
+          await testAndSaveServerUrl(clip);
+          return;
+        }
+      } catch {
+        // ignore clipboard permission denial
+      }
+    }
+
+    const fallbackOrigin =
+      !isNativeApk() && typeof window !== 'undefined'
+        ? window.location.origin
+        : getApiBaseUrl();
+    if (fallbackOrigin) {
+      setServerUrlInput(fallbackOrigin);
+      await testAndSaveServerUrl(fallbackOrigin);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Setting"
+    >
+      <div
+        className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#161920] shadow-2xl sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-white/8 px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <Settings className="h-4 w-4 text-[#FF5C77]" />
+            <h2 className="font-display text-sm font-semibold text-[#F4F5F7]">Setting</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-[#9AA0AD] transition-colors hover:bg-white/8 hover:text-white"
+            aria-label="Tutup setting"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="studio-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+          {/* 1. Koneksi Bridge TikTok Live */}
+          <div className="rounded-xl border border-white/8 bg-[#1B1F27]">
+            <button
+              type="button"
+              onClick={() => setShowWebhookConfig((v) => !v)}
+              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+            >
+              <span className="flex items-center gap-2">
+                <Link2 className="h-3.5 w-3.5 text-[#FF5C77]" />
+                <span>Koneksi Bridge TikTok Live</span>
+              </span>
+              {showWebhookConfig ? (
+                <ChevronUp className="h-4 w-4 text-[#9AA0AD]" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-[#9AA0AD]" />
+              )}
+            </button>
+            {showWebhookConfig && (
+              <div className="space-y-3 border-t border-white/8 px-3.5 py-3 text-xs">
+                <p className="leading-relaxed text-[#9AA0AD]">
+                  Teruskan event asli dari TikFinity, EulerStream, atau skrip connector TikTok
+                  Live ke endpoint webhook berikut agar dibaca real-time oleh Taktikin.
+                </p>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-[#9AA0AD]">
+                    <span>Kode Ruang (roomKey)</span>
+                    <button
+                      type="button"
+                      onClick={onRegenerateRoomKey}
+                      className="inline-flex items-center gap-1 text-[#FF8FA3] hover:text-white"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Buat baru
+                    </button>
+                  </div>
+                  <div className="font-mono-num rounded-lg border border-white/10 bg-[#0F1115] px-3 py-2 text-xs text-white">
+                    {roomKey}
+                  </div>
+                </div>
+                <pre className="overflow-x-auto rounded-lg border border-white/10 bg-[#0F1115] p-2.5 font-mono text-[10px] leading-relaxed text-[#C8CDD8]">
+                  {`POST ${webhookUrl}\n${samplePayload}`}
+                </pre>
+                <button
+                  type="button"
+                  onClick={handleCopyPayload}
+                  className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-white/12 bg-white/5 text-xs font-medium text-white hover:bg-white/10"
+                >
+                  {copiedKey ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedKey ? 'Disalin' : 'Salin Contoh Webhook'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 2. Server & Update Otomatis */}
+          <div className="rounded-xl border border-white/8 bg-[#1B1F27]">
+            <button
+              type="button"
+              onClick={() => setShowServerConfig((v) => !v)}
+              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+            >
+              <span className="flex items-center gap-2">
+                <Globe className="h-3.5 w-3.5 text-[#FF5C77]" />
+                <span>Server &amp; Update Otomatis</span>
+              </span>
+              <span className="flex items-center gap-2">
+                {updateState.isApkLiveOta && (
+                  <span className="text-[11px] font-medium text-emerald-300">Live OTA</span>
+                )}
+                {showServerConfig ? (
+                  <ChevronUp className="h-4 w-4 text-[#9AA0AD]" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-[#9AA0AD]" />
+                )}
+              </span>
+            </button>
+            {showServerConfig && (
+              <div className="space-y-3 border-t border-white/8 px-3.5 py-3 text-xs">
+                <form onSubmit={handleSaveAndTestServer} className="space-y-3">
+                  <p className="leading-relaxed text-[#9AA0AD]">
+                    Untuk koneksi TikTok Live, AI, dan pembaruan otomatis tanpa install ulang di
+                    APK, gunakan URL publik hasil <strong>Publish</strong> aplikasi atau server
+                    Taktikin Anda.
+                  </p>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="url"
+                      value={serverUrlInput}
+                      onChange={(e) => setServerUrlInput(e.target.value)}
+                      placeholder="https://taktikin.ai.studio"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0F1115] px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = serverUrlInput.trim();
+                        if (!val) return;
+                        navigator.clipboard
+                          ?.writeText(val)
+                          .then(() => {
+                            setCopiedServerUrl(true);
+                            window.setTimeout(() => setCopiedServerUrl(false), 1800);
+                          })
+                          .catch(() => {});
+                      }}
+                      title="Salin URL server"
+                      aria-label="Salin URL server"
+                      className="flex min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0F1115] text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                    >
+                      {copiedServerUrl ? (
+                        <Check className="h-4 w-4 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                  {serverCheckStatus.kind !== 'idle' && (
+                    <p
+                      className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
+                        serverCheckStatus.kind === 'ok'
+                          ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
+                          : serverCheckStatus.kind === 'checking'
+                            ? 'border-white/10 bg-[#0F1115] text-[#C8CDD8]'
+                            : 'border-amber-400/25 bg-amber-500/10 text-amber-100'
+                      }`}
+                    >
+                      {serverCheckStatus.message}
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={serverCheckStatus.kind === 'checking'}
+                      className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FF5C77] px-3 text-xs font-semibold text-white hover:bg-[#FF4262] disabled:opacity-60"
+                    >
+                      {serverCheckStatus.kind === 'checking' && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      <span>Simpan &amp; Tes</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAutoFillServer}
+                      disabled={serverCheckStatus.kind === 'checking'}
+                      className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
+                    >
+                      Isi Otomatis
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomApiBaseUrl('');
+                        const fallback =
+                          getSuggestedPublicBackendUrl() ||
+                          (!isNativeApk() && typeof window !== 'undefined'
+                            ? window.location.origin
+                            : getApiBaseUrl());
+                        setServerUrlInput(fallback);
+                        setServerCheckStatus({ kind: 'idle', message: '' });
+                        onReconnectServer?.();
+                      }}
+                      className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </form>
+
+                {/* Automatic Updates without Reinstall */}
+                <div className="space-y-2.5 border-t border-white/8 pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#F4F5F7]">
+                        Update Otomatis Tanpa Install Ulang
+                      </p>
+                      <p className="text-[11px] leading-snug text-[#9AA0AD]">
+                        {updateState.isApkLiveOta
+                          ? 'Aktif · APK memuat versi terbaru langsung dari server.'
+                          : updateState.isBundledApk
+                            ? 'Otomatis sinkron ke versi terbaru saat ada internet.'
+                            : 'Otomatis memperbarui aplikasi PWA di latar belakang.'}
+                      </p>
+                    </div>
+                    {(updateState.isBundledApk || updateState.isApkLiveOta) && (
+                      <button
+                        type="button"
+                        onClick={() => void toggleLiveOtaMode(!updateState.otaEnabled)}
+                        className={`min-h-[36px] shrink-0 rounded-lg border px-3 text-[11px] font-semibold transition-colors ${
+                          updateState.otaEnabled
+                            ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                            : 'border-white/12 bg-[#0F1115] text-[#9AA0AD]'
+                        }`}
+                      >
+                        {updateState.otaEnabled ? 'Aktif' : 'Mati'}
+                      </button>
+                    )}
+                  </div>
+
+                  {updateState.message && (
+                    <p
+                      className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
+                        updateState.phase === 'up_to_date' || updateState.phase === 'updating'
+                          ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
+                          : updateState.phase === 'error'
+                            ? 'border-amber-400/25 bg-amber-500/10 text-amber-100'
+                            : 'border-white/10 bg-[#0F1115] text-[#C8CDD8]'
+                      }`}
+                    >
+                      {updateState.message}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    {updateState.phase === 'update_ready' ? (
+                      <button
+                        type="button"
+                        onClick={() => void applyPendingUpdateNow()}
+                        className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-semibold text-white hover:bg-emerald-400"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Terapkan Update Sekarang</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={
+                          updateState.phase === 'checking' || updateState.phase === 'updating'
+                        }
+                        onClick={() => void checkForUpdatesNow({ manual: true })}
+                        className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
+                      >
+                        {updateState.phase === 'checking' || updateState.phase === 'updating' ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5" />
+                        )}
+                        <span>Cek Update Sekarang</span>
+                      </button>
+                    )}
+
+                    {updateState.isApkLiveOta && (
+                      <button
+                        type="button"
+                        onClick={switchToOfflineApkBundle}
+                        className="min-h-[40px] rounded-xl border border-white/12 bg-[#0F1115] px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                      >
+                        Versi Offline
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

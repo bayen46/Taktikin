@@ -6,6 +6,7 @@ import {
   PictureInPicture2,
   Radio,
   ScanFace,
+  Settings,
   Sparkles,
   UserRound,
   X,
@@ -21,6 +22,7 @@ import { ExternalCameraModal, extractExtCamRoomKey } from './components/External
 import { ExternalCameraReceiver } from './components/ExternalCameraReceiver';
 import { LiveStreamPanel } from './components/LiveStreamPanel';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { SettingsModal } from './components/SettingsModal';
 import { apiUrl } from './utils/api';
 import { setAppRecordingBusy } from './utils/autoUpdate';
 import {
@@ -171,6 +173,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   const [pipDismissed, setPipDismissed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showExtCamModal, setShowExtCamModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [extCamKey, setExtCamKey] = useState<string>(() => {
     const p = getInitialUrlParams();
     if (p.extCamKey && p.role === 'sender') return p.extCamKey;
@@ -628,11 +631,21 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             })}
           </nav>
 
-          {/* Zone 3: Primary camera action */}
+          {/* Zone 3: Setting & Primary camera action */}
           <div className="flex items-center gap-2 shrink-0">
             <div className="hidden sm:block">
               <PWAInstallButton variant="compact" />
             </div>
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              aria-label="Setting"
+              title="Setting"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/12 bg-white/5 px-2.5 text-xs font-medium text-[#E2E5EC] transition-colors hover:bg-white/10 hover:text-white whitespace-nowrap shrink-0 active:scale-[0.98]"
+            >
+              <Settings className="h-3.5 w-3.5 shrink-0" />
+              <span>Setting</span>
+            </button>
             <button
               onClick={handleToggleCamera}
               className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
@@ -877,6 +890,16 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             setShowExtCamModal(false);
             onEnterReceiver(extCamKey);
           }}
+        />
+      )}
+
+      {/* Setting Modal (Bridge TikTok Live & Server / Update Otomatis) */}
+      {!isFullscreen && showSettingsModal && (
+        <SettingsModal
+          roomKey={persona.roomKey}
+          onRegenerateRoomKey={() => handleUpdatePersona({ roomKey: generateRoomKey() })}
+          onReconnectServer={live.reconnectServer}
+          onClose={() => setShowSettingsModal(false)}
         />
       )}
     </div>

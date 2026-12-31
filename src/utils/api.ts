@@ -29,7 +29,11 @@ export function isNativeApk(): boolean {
 }
 
 export function isLiveOtaEnabled(): boolean {
-  return true;
+  try {
+    return localStorage.getItem(OTA_ENABLED_KEY) !== '0';
+  } catch {
+    return true;
+  }
 }
 
 export function setLiveOtaEnabled(enabled: boolean): void {

@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
 import {
   Bot,
-  Check,
   ChevronDown,
   ChevronUp,
-  Copy,
   Eye,
   Gift,
   Heart,
-  Link2,
   Loader2,
   Maximize2,
   MessageSquare,
@@ -38,7 +35,6 @@ import {
   TIKTOK_GIFTS,
   TTS_VOICE_PRESETS,
   VOICE_GENDER_OPTIONS,
-  generateRoomKey,
 } from '../data/presets';
 import {
   ExpressionId,
@@ -146,8 +142,6 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
   const [expandInstruction, setExpandInstruction] = useState(false);
   const [voiceTestText, setVoiceTestText] = useState('');
   const [showManualInput, setShowManualInput] = useState(false);
-  const [showWebhookConfig, setShowWebhookConfig] = useState(false);
-  const [copiedKey, setCopiedKey] = useState(false);
   const [recoveryUrl, setRecoveryUrl] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryError, setRecoveryError] = useState('');
@@ -361,33 +355,6 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
       text: label,
       source: 'manual',
     });
-  };
-
-  const activeBaseOrigin =
-    getApiBaseUrl() || (typeof window !== 'undefined' ? window.location.origin : '');
-  const webhookUrl = activeBaseOrigin ? `${activeBaseOrigin}/api/tiktok-live/event` : '/api/tiktok-live/event';
-
-  const samplePayload = JSON.stringify(
-    {
-      roomKey: persona.roomKey,
-      type: 'gift',
-      user: 'Budi',
-      giftName: 'Mawar',
-      coins: 1,
-      repeatCount: 5,
-    },
-    null,
-    2
-  );
-
-  const handleCopyPayload = () => {
-    navigator.clipboard
-      ?.writeText(`POST ${webhookUrl}\nContent-Type: application/json\n\n${samplePayload}`)
-      .then(() => {
-        setCopiedKey(true);
-        window.setTimeout(() => setCopiedKey(false), 2000);
-      })
-      .catch(() => {});
   };
 
   return (
@@ -1416,59 +1383,6 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
           </div>
         )}
       </section>
-
-      {/* Webhook / TikTok Live Bridge (Alternative fallback) */}
-      <div className="rounded-xl border border-white/8 bg-[#1B1F27]">
-        <button
-          onClick={() => setShowWebhookConfig((v) => !v)}
-          className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
-        >
-          <span className="flex items-center gap-2">
-            <Link2 className="h-3.5 w-3.5 text-[#FF5C77]" />
-            Koneksi Bridge TikTok Live
-          </span>
-          {showWebhookConfig ? (
-            <ChevronUp className="h-4 w-4 text-[#9AA0AD]" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-[#9AA0AD]" />
-          )}
-        </button>
-        {showWebhookConfig && (
-          <div className="space-y-3 border-t border-white/8 px-3.5 py-3 text-xs">
-            <p className="leading-relaxed text-[#9AA0AD]">
-              Teruskan event asli dari TikFinity, EulerStream, atau skrip connector TikTok
-              Live ke endpoint webhook berikut agar dibaca real-time oleh Taktikin.
-            </p>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-[#9AA0AD]">
-                <span>Kode Ruang (roomKey)</span>
-                <button
-                  type="button"
-                  onClick={() => onUpdatePersona({ roomKey: generateRoomKey() })}
-                  className="inline-flex items-center gap-1 text-[#FF8FA3] hover:text-white"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  Buat baru
-                </button>
-              </div>
-              <div className="font-mono-num rounded-lg border border-white/10 bg-[#0F1115] px-3 py-2 text-xs text-white">
-                {persona.roomKey}
-              </div>
-            </div>
-            <pre className="overflow-x-auto rounded-lg border border-white/10 bg-[#0F1115] p-2.5 font-mono text-[10px] leading-relaxed text-[#C8CDD8]">
-              {`POST ${webhookUrl}\n${samplePayload}`}
-            </pre>
-            <button
-              type="button"
-              onClick={handleCopyPayload}
-              className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-white/12 bg-white/5 text-xs font-medium text-white hover:bg-white/10"
-            >
-              {copiedKey ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedKey ? 'Disalin' : 'Salin Contoh Webhook'}
-            </button>
-          </div>
-        )}
-      </div>
 
       <div className="h-px bg-white/8" />
 
