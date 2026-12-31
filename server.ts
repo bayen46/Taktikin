@@ -851,6 +851,7 @@ async function startServer() {
       'chroma_blue',
       'transparent',
       'custom',
+      'custom_image',
     ]);
 
     const payload: Record<string, unknown> = {
@@ -893,6 +894,10 @@ async function startServer() {
       background: {
         preset: allowedBg.has(bg.preset) ? bg.preset : 'studio_dark',
         customColor: safeHexOrTransparent(bg.customColor, '#2B223A'),
+        scale: safeFloat(bg.scale, 0.5, 3, 1),
+        offsetX: safeFloat(bg.offsetX, -100, 100, 0),
+        offsetY: safeFloat(bg.offsetY, -100, 100, 0),
+        rotation: safeFloat(bg.rotation, -180, 180, 0),
       },
     };
 

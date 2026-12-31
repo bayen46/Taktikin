@@ -9,6 +9,7 @@ import {
 import {
   AVATAR_PRESETS,
   BACKGROUND_PRESETS,
+  DEFAULT_BACKGROUND_CONFIG,
   NEUTRAL_TRACKING_STATE,
 } from '../data/presets';
 import {
@@ -39,7 +40,11 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
   const renderTrackingRef = useRef<TrackingState>({ ...NEUTRAL_TRACKING_STATE });
   const avatarRef = useRef<AvatarConfig>(AVATAR_PRESETS[0]);
   const expressionRef = useRef<ExpressionId>('neutral');
-  const bgRef = useRef<BackgroundConfig>({ preset: 'transparent', customColor: '#14171F' });
+  const bgRef = useRef<BackgroundConfig>({
+    ...DEFAULT_BACKGROUND_CONFIG,
+    preset: 'transparent',
+    customColor: '#14171F',
+  });
   const autoBlinkRef = useRef<boolean>(true);
   const overrideBgRef = useRef<'follow' | 'transparent' | 'chroma_green' | 'studio_dark'>('follow');
 
@@ -82,7 +87,12 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
       if (data.tracking) targetTrackingRef.current = { ...NEUTRAL_TRACKING_STATE, ...data.tracking };
       if (data.avatar) avatarRef.current = data.avatar;
       if (data.expression) expressionRef.current = data.expression;
-      if (data.background) bgRef.current = data.background;
+      if (data.background) {
+        bgRef.current = {
+          ...DEFAULT_BACKGROUND_CONFIG,
+          ...data.background,
+        };
+      }
       if (typeof data.autoBlink === 'boolean') autoBlinkRef.current = data.autoBlink;
       setGiftAlert(data.giftAlert || null);
       setCaption(data.caption || null);
@@ -204,7 +214,13 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
         physicsRef.current,
         expressionRef.current,
         bgColor,
-        bgImageUrl
+        bgImageUrl,
+        {
+          scale: bgCfg.scale,
+          offsetX: bgCfg.offsetX,
+          offsetY: bgCfg.offsetY,
+          rotation: bgCfg.rotation,
+        }
       );
     };
 

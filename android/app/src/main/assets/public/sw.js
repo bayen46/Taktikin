@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "a24c2c377530366155723960a503137e"
   }, {
     "url": "index.html",
-    "revision": "7522b75a15d5fb9854c592b423788253"
+    "revision": "7874cdda7443f2362fc8dfc3f19236fa"
   }, {
     "url": "icon.svg",
     "revision": "39e08f8ba437659290bc31d0523feda4"
@@ -110,10 +110,19 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/podcast_studio_bg_1798650762740-BXPoqcwi.jpg",
     "revision": null
   }, {
-    "url": "assets/index-BacU-Vwr.css",
+    "url": "assets/index-mB50I4sZ.css",
     "revision": null
   }, {
-    "url": "assets/index-8cprQr50.js",
+    "url": "assets/index-D66MGTdj.js",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_2027-01-01-02-54-09-066_com.android.chrome-edit_eb37c8a4.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_2027-01-01-02-24-55-087_com.android.chrome-edit_433d33f8.jpg",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_2027-01-01-01-59-27-203_com.android.chrome-edit_69710e6f.jpg",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_2027-01-01-01-16-46-085_app.taktikin.vtuber-edit_47be94c1.jpg",

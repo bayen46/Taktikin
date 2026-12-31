@@ -7,6 +7,7 @@ import {
   Radio,
   ScanFace,
   Settings,
+  Smile,
   Sparkles,
   UserRound,
   X,
@@ -27,6 +28,7 @@ import { apiUrl } from './utils/api';
 import { setAppRecordingBusy } from './utils/autoUpdate';
 import {
   AVATAR_PRESETS,
+  DEFAULT_BACKGROUND_CONFIG,
   DEFAULT_LIVE_PERSONA,
   DEFAULT_TRACKING_SETTINGS,
   EXPRESSION_OPTIONS,
@@ -50,10 +52,17 @@ const STORAGE_KEYS = {
   avatar: 'kirovt_avatar_v1',
   tracking: 'kirovt_tracking_v1',
   background: 'kirovt_bg_v1',
+  customBgImage: 'kirovt_bg_image_v1',
+  customFgImage: 'kirovt_fg_image_v1',
   persona: 'kirovt_live_persona_v1',
   liveMode: 'kirovt_live_mode_v1',
+  expression: 'kirovt_expression_v1',
+  activeTab: 'kirovt_active_tab_v1',
   extCamKey: 'kirovt_extcam_key_v1',
 };
+
+const VALID_EXPRESSIONS = new Set<ExpressionId>(EXPRESSION_OPTIONS.map((e) => e.id));
+const VALID_TABS = new Set<StudioTab>(['stage', 'live', 'avatar', 'tracking', 'background']);
 
 function loadStored<T extends Record<string, any>>(key: string, fallback: T): T {
   try {
@@ -143,12 +152,33 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   const [trackingSettings, setTrackingSettings] = useState<TrackingSettings>(() =>
     loadStored(STORAGE_KEYS.tracking, DEFAULT_TRACKING_SETTINGS)
   );
-  const [background, setBackground] = useState<BackgroundConfig>(() =>
-    loadStored(STORAGE_KEYS.background, {
-      preset: 'podcast_studio',
-      customColor: '#2B223A',
-    })
-  );
+  const [customBgImage, setCustomBgImage] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.customBgImage) || null;
+    } catch {
+      return null;
+    }
+  });
+  const [customFgImage, setCustomFgImage] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.customFgImage) || null;
+    } catch {
+      return null;
+    }
+  });
+  const [background, setBackground] = useState<BackgroundConfig>(() => {
+    const loaded = loadStored(STORAGE_KEYS.background, DEFAULT_BACKGROUND_CONFIG);
+    try {
+      if (loaded.preset === 'custom_image' && !localStorage.getItem(STORAGE_KEYS.customBgImage)) {
+        return { ...loaded, preset: 'podcast_studio' };
+      }
+    } catch {
+      if (loaded.preset === 'custom_image') {
+        return { ...loaded, preset: 'podcast_studio' };
+      }
+    }
+    return loaded;
+  });
   const [persona, setPersona] = useState<LivePersona>(() => {
     const loaded = loadStored<LivePersona>(STORAGE_KEYS.persona, {
       ...DEFAULT_LIVE_PERSONA,
@@ -167,13 +197,50 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       return 'human';
     }
   });
-  const [expression, setExpression] = useState<ExpressionId>('neutral');
-  const [activeTab, setActiveTab] = useState<StudioTab>('live');
+  const [expression, setExpression] = useState<ExpressionId>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.expression) as ExpressionId | null;
+      return raw && VALID_EXPRESSIONS.has(raw) ? raw : 'neutral';
+    } catch {
+      return 'neutral';
+    }
+  });
+  const [activeTab, setActiveTab] = useState<StudioTab>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.activeTab) as StudioTab | null;
+      return raw && VALID_TABS.has(raw) ? raw : 'live';
+    } catch {
+      return 'live';
+    }
+  });
   const [mobileSheetTab, setMobileSheetTab] = useState<StudioTab | null>(null);
   const [pipDismissed, setPipDismissed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showExtCamModal, setShowExtCamModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showExpressionMenu, setShowExpressionMenu] = useState(false);
+  const expressionMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showExpressionMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        expressionMenuRef.current &&
+        !expressionMenuRef.current.contains(e.target as Node)
+      ) {
+        setShowExpressionMenu(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowExpressionMenu(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showExpressionMenu]);
   const [extCamKey, setExtCamKey] = useState<string>(() => {
     const p = getInitialUrlParams();
     if (p.extCamKey && p.role === 'sender') return p.extCamKey;
@@ -215,7 +282,59 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     return () => setAppRecordingBusy(false);
   }, [recorder.isRecording]);
 
-  // Persist user preferences locally
+  // Keep latest preset snapshot in a ref so we can flush synchronously on app close/background
+  const presetSnapshotRef = useRef({
+    avatar,
+    trackingSettings,
+    background,
+    customBgImage,
+    customFgImage,
+    persona,
+    liveMode,
+    expression,
+    activeTab,
+    extCamKey,
+  });
+  presetSnapshotRef.current = {
+    avatar,
+    trackingSettings,
+    background,
+    customBgImage,
+    customFgImage,
+    persona,
+    liveMode,
+    expression,
+    activeTab,
+    extCamKey,
+  };
+
+  const flushPresetsToStorage = useCallback(() => {
+    const snap = presetSnapshotRef.current;
+    try {
+      localStorage.setItem(STORAGE_KEYS.avatar, JSON.stringify(snap.avatar));
+      localStorage.setItem(STORAGE_KEYS.tracking, JSON.stringify(snap.trackingSettings));
+      localStorage.setItem(STORAGE_KEYS.background, JSON.stringify(snap.background));
+      if (snap.customBgImage) {
+        localStorage.setItem(STORAGE_KEYS.customBgImage, snap.customBgImage);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.customBgImage);
+      }
+      if (snap.customFgImage) {
+        localStorage.setItem(STORAGE_KEYS.customFgImage, snap.customFgImage);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.customFgImage);
+      }
+      localStorage.setItem(STORAGE_KEYS.persona, JSON.stringify(snap.persona));
+      localStorage.setItem(STORAGE_KEYS.liveMode, snap.liveMode);
+      localStorage.setItem(STORAGE_KEYS.expression, snap.expression);
+      localStorage.setItem(STORAGE_KEYS.activeTab, snap.activeTab);
+      localStorage.setItem(STORAGE_KEYS.extCamKey, snap.extCamKey);
+    } catch {
+      // ignore quota or storage access errors
+    }
+  }, []);
+
+  // Persist user preferences immediately when changed
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.avatar, JSON.stringify(avatar));
@@ -256,6 +375,22 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     }
   }, [liveMode]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.expression, expression);
+    } catch {
+      // ignore quota errors
+    }
+  }, [expression]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.activeTab, activeTab);
+    } catch {
+      // ignore quota errors
+    }
+  }, [activeTab]);
+
   // Escape exits fullscreen OBS mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -273,6 +408,31 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       // ignore
     }
   }, [extCamKey]);
+
+  // Autosave all presets when the app is closed, hidden, backgrounded, frozen, or unmounted
+  useEffect(() => {
+    window.__taktikinFlushPresets = flushPresetsToStorage;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPresetsToStorage();
+      }
+    };
+    window.addEventListener('pagehide', flushPresetsToStorage);
+    window.addEventListener('beforeunload', flushPresetsToStorage);
+    window.addEventListener('freeze', flushPresetsToStorage);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      flushPresetsToStorage();
+      if (window.__taktikinFlushPresets === flushPresetsToStorage) {
+        delete window.__taktikinFlushPresets;
+      }
+      window.removeEventListener('pagehide', flushPresetsToStorage);
+      window.removeEventListener('beforeunload', flushPresetsToStorage);
+      window.removeEventListener('freeze', flushPresetsToStorage);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [flushPresetsToStorage]);
 
   // Live sender refs for zero-re-render streaming loop
   const liveSnapshotRef = useRef({
@@ -435,6 +595,60 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     setBackground((prev) => ({ ...prev, ...patch }));
   };
 
+  const handleSetCustomBgImage = (dataUrl: string | null): boolean => {
+    let persisted = true;
+    try {
+      if (dataUrl) {
+        localStorage.setItem(STORAGE_KEYS.customBgImage, dataUrl);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.customBgImage);
+      }
+    } catch {
+      persisted = false;
+    }
+    setCustomBgImage(dataUrl);
+    if (dataUrl) {
+      setBackground((prev) => ({
+        ...prev,
+        preset: 'custom_image',
+        scale: 1,
+        offsetX: 0,
+        offsetY: 0,
+        rotation: 0,
+      }));
+    } else {
+      setBackground((prev) =>
+        prev.preset === 'custom_image' ? { ...prev, preset: 'podcast_studio' } : prev
+      );
+    }
+    return persisted;
+  };
+
+  const handleSetCustomFgImage = (dataUrl: string | null): boolean => {
+    let persisted = true;
+    try {
+      if (dataUrl) {
+        localStorage.setItem(STORAGE_KEYS.customFgImage, dataUrl);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.customFgImage);
+      }
+    } catch {
+      persisted = false;
+    }
+    setCustomFgImage(dataUrl);
+    if (dataUrl) {
+      setBackground((prev) => ({
+        ...prev,
+        fgVisible: true,
+        fgScale: 1,
+        fgOffsetX: 0,
+        fgOffsetY: 0,
+        fgRotation: 0,
+      }));
+    }
+    return persisted;
+  };
+
   const handleUpdatePersona = (patch: Partial<LivePersona>) => {
     setPersona((prev) => ({ ...prev, ...patch }));
   };
@@ -519,6 +733,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       return (
         <BackgroundPanel
           background={background}
+          customBgImage={customBgImage}
+          customFgImage={customFgImage}
           isRecording={recorder.isRecording}
           recordingSeconds={recorder.recordingSeconds}
           recordError={recorder.recordError}
@@ -526,6 +742,9 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           extCamReceivers={extCamReceivers}
           onOpenExtCam={() => setShowExtCamModal(true)}
           onChange={handleUpdateBackground}
+          onSaveBackground={flushPresetsToStorage}
+          onSetCustomBgImage={handleSetCustomBgImage}
+          onSetCustomFgImage={handleSetCustomFgImage}
           onSnapshot={() => recorder.takeSnapshot(avatar.name.trim() || 'Avatar')}
           onToggleRecord={() => recorder.toggleRecording(avatar.name.trim() || 'Avatar')}
         />
@@ -553,7 +772,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     stage: 'Kustom Avatar',
     live: 'Live Stream TikTok',
     avatar: 'Kustom Avatar',
-    tracking: 'Pelacakan Wajah & Audio',
+    tracking: 'Kamera',
     background: 'Latar & Ekspor',
   };
 
@@ -583,9 +802,9 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     },
     {
       id: 'tracking',
-      label: 'Pelacakan',
-      shortLabel: 'Lacak',
-      icon: <ScanFace className="h-[20px] w-[20px]" />,
+      label: 'Kamera',
+      shortLabel: 'Kamera',
+      icon: <Camera className="h-[20px] w-[20px]" />,
     },
     {
       id: 'background',
@@ -613,7 +832,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             className="hidden items-center gap-6 text-sm font-medium lg:flex"
           >
             {navItems.map((item) => {
-              const active = activeTab === item.id;
+              const active = !showSettingsModal && activeTab === item.id;
               return (
                 <button
                   key={item.id}
@@ -629,23 +848,27 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                 </button>
               );
             })}
-          </nav>
-
-          {/* Zone 3: Setting & Primary camera action */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden sm:block">
-              <PWAInstallButton variant="compact" />
-            </div>
             <button
               type="button"
               onClick={() => setShowSettingsModal(true)}
               aria-label="Setting"
               title="Setting"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/12 bg-white/5 px-2.5 text-xs font-medium text-[#E2E5EC] transition-colors hover:bg-white/10 hover:text-white whitespace-nowrap shrink-0 active:scale-[0.98]"
+              className={`relative py-3 transition-colors whitespace-nowrap shrink-0 ${
+                showSettingsModal ? 'text-white' : 'text-[#9AA0AD] hover:text-white'
+              }`}
             >
-              <Settings className="h-3.5 w-3.5 shrink-0" />
-              <span>Setting</span>
+              Setting
+              {showSettingsModal && (
+                <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FF5C77]" />
+              )}
             </button>
+          </nav>
+
+          {/* Zone 3: Primary camera action */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:block">
+              <PWAInstallButton variant="compact" />
+            </div>
             <button
               onClick={handleToggleCamera}
               className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
@@ -713,6 +936,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               avatar={avatar}
               expression={expression}
               background={background}
+              customBgImage={customBgImage}
+              customFgImage={customFgImage}
               settings={trackingSettings}
               activeSource={tracker.activeSource}
               isCameraActive={tracker.isCameraActive}
@@ -734,31 +959,79 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               onCalibrate={tracker.calibrateCenter}
               onOpenExtCam={() => setShowExtCamModal(true)}
             />
-          </div>
 
-          {/* Expression Quick Bar (Natural Thumb Zone above Mobile Tab Bar) */}
-          {!isFullscreen && (
-            <div className="shrink-0 border-t border-white/8 bg-[#12151C] px-3 py-2.5 lg:px-5">
-              <div className="studio-scroll flex items-center gap-2 overflow-x-auto pb-0.5">
-                {EXPRESSION_OPTIONS.map((exp) => {
-                  const active = expression === exp.id;
-                  return (
-                    <button
-                      key={exp.id}
-                      onClick={() => setExpression(exp.id)}
-                      className={`min-h-[40px] shrink-0 rounded-xl px-3.5 text-xs font-medium transition-colors whitespace-nowrap active:scale-95 ${
-                        active
-                          ? 'bg-[#FF5C77] text-white'
-                          : 'bg-[#1E222B] text-[#C8CDD8] hover:bg-[#272C38] hover:text-white'
-                      }`}
-                    >
-                      {exp.label}
-                    </button>
-                  );
-                })}
+            {/* Single round frosted-glass Expression floating button & popover */}
+            {!isFullscreen && (
+              <div
+                ref={expressionMenuRef}
+                className="absolute bottom-3 right-3 z-20 flex flex-col items-end gap-2"
+              >
+                {showExpressionMenu && (
+                  <div
+                    role="menu"
+                    aria-label="Pilih ekspresi"
+                    className="w-[188px] rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl"
+                  >
+                    <div className="mb-1.5 flex items-center justify-between px-1">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+                        Ekspresi
+                      </span>
+                      <span className="text-[10px] text-[#FF8FA3]">
+                        {EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {EXPRESSION_OPTIONS.map((exp) => {
+                        const active = expression === exp.id;
+                        return (
+                          <button
+                            key={exp.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={active}
+                            onClick={() => {
+                              setExpression(exp.id);
+                              setShowExpressionMenu(false);
+                            }}
+                            className={`min-h-[34px] rounded-xl px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
+                              exp.id === 'neutral' ? 'col-span-2' : ''
+                            } ${
+                              active
+                                ? 'bg-[#FF5C77] text-white shadow-sm'
+                                : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
+                            }`}
+                          >
+                            {exp.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowExpressionMenu((prev) => !prev)}
+                  aria-expanded={showExpressionMenu}
+                  aria-label="Ekspresi"
+                  title={`Ekspresi: ${EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}`}
+                  className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
+                    showExpressionMenu || expression !== 'neutral'
+                      ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
+                      : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7] hover:bg-[#0F1115]/60'
+                  }`}
+                >
+                  <Smile className="h-5 w-5" />
+                  {expression !== 'neutral' && (
+                    <span
+                      className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5C77] ring-2 ring-[#0F1115]/70"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Spacer for fixed mobile bottom tab bar */}
           {!isFullscreen && <div className="h-16 shrink-0 lg:hidden pb-safe" />}
@@ -853,24 +1126,41 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       {!isFullscreen && (
         <nav
           aria-label="Navigasi Bawah"
-          className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-5 items-center border-t border-white/8 bg-[#0F1115]/95 backdrop-blur-md lg:hidden pb-safe"
+          className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-6 items-center border-t border-white/8 bg-[#0F1115]/95 backdrop-blur-md lg:hidden pb-safe"
         >
           {navItems.map((item) => {
             const active =
-              item.id === 'stage' ? mobileSheetTab === null : mobileSheetTab === item.id;
+              !showSettingsModal &&
+              (item.id === 'stage' ? mobileSheetTab === null : mobileSheetTab === item.id);
             return (
               <button
                 key={item.id}
                 onClick={() => handleMobileTabClick(item.id)}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
+                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 px-0.5 transition-colors ${
                   active ? 'text-[#FF5C77]' : 'text-[#9AA0AD] hover:text-white'
                 }`}
               >
                 {item.icon}
-                <span className="text-[10px] font-medium tracking-tight">{item.shortLabel}</span>
+                <span className="max-w-full truncate text-[10px] font-medium tracking-tight">
+                  {item.shortLabel}
+                </span>
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setShowSettingsModal(true)}
+            aria-label="Setting"
+            title="Setting"
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 px-0.5 transition-colors ${
+              showSettingsModal ? 'text-[#FF5C77]' : 'text-[#9AA0AD] hover:text-white'
+            }`}
+          >
+            <Settings className="h-[20px] w-[20px]" />
+            <span className="max-w-full truncate text-[10px] font-medium tracking-tight">
+              Setting
+            </span>
+          </button>
         </nav>
       )}
       {/* External Camera QR Pairing & Scanner Modal */}

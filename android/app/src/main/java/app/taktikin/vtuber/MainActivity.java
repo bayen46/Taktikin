@@ -71,4 +71,30 @@ public class MainActivity extends BridgeActivity {
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
         }
     }
+
+    private void flushPresets() {
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            this.bridge.getWebView().evaluateJavascript(
+                "window.__taktikinFlushPresets && window.__taktikinFlushPresets();",
+                null
+            );
+        }
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Exception ignored) {
+            // ignore cookie flush errors
+        }
+    }
+
+    @Override
+    public void onPause() {
+        flushPresets();
+        super.onPause();
+    }
+
+    @Override
+    public void onStop() {
+        flushPresets();
+        super.onStop();
+    }
 }

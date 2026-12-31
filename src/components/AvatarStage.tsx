@@ -1,13 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Camera,
-  Circle,
   Maximize2,
   Minimize2,
-  Square,
-  Crosshair,
   Gift,
-  QrCode,
   X,
 } from 'lucide-react';
 import {
@@ -39,6 +34,8 @@ interface AvatarStageProps {
   avatar: AvatarConfig;
   expression: ExpressionId;
   background: BackgroundConfig;
+  customBgImage: string | null;
+  customFgImage: string | null;
   settings: TrackingSettings;
   activeSource: TrackingSource;
   isCameraActive: boolean;
@@ -71,6 +68,8 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
   avatar,
   expression,
   background,
+  customBgImage,
+  customFgImage,
   settings,
   activeSource,
   isCameraActive,
@@ -123,10 +122,26 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
   };
 
   // Refs so RAF loop never restarts on UI state changes
-  const propsRef = useRef({ avatar, expression, background, settings, activeSource });
+  const propsRef = useRef({
+    avatar,
+    expression,
+    background,
+    customBgImage,
+    customFgImage,
+    settings,
+    activeSource,
+  });
   useEffect(() => {
-    propsRef.current = { avatar, expression, background, settings, activeSource };
-  }, [avatar, expression, background, settings, activeSource]);
+    propsRef.current = {
+      avatar,
+      expression,
+      background,
+      customBgImage,
+      customFgImage,
+      settings,
+      activeSource,
+    };
+  }, [avatar, expression, background, customBgImage, customFgImage, settings, activeSource]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -168,6 +183,8 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
         avatar: curAvatar,
         expression: curExp,
         background: curBg,
+        customBgImage: curBgImg,
+        customFgImage: curFgImg,
         settings: curSettings,
         activeSource: curSrc,
       } = propsRef.current;
@@ -251,11 +268,15 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
           ? null
           : curBg.preset === 'custom'
             ? curBg.customColor
-            : matchedPreset?.color || '#14171F';
+            : curBg.preset === 'custom_image'
+              ? '#14171F'
+              : matchedPreset?.color || '#14171F';
       const bgImageUrl =
-        curBg.preset === 'transparent' || curBg.preset === 'custom'
-          ? null
-          : matchedPreset?.imageUrl || null;
+        curBg.preset === 'custom_image'
+          ? curBgImg || null
+          : curBg.preset === 'transparent' || curBg.preset === 'custom'
+            ? null
+            : matchedPreset?.imageUrl || null;
 
       renderAvatarFrame(
         ctx,
@@ -266,7 +287,26 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
         physicsRef.current,
         curExp,
         bgColor,
-        bgImageUrl
+        bgImageUrl,
+        {
+          scale: curBg.scale,
+          offsetX: curBg.offsetX,
+          offsetY: curBg.offsetY,
+          rotation: curBg.rotation,
+        },
+        {
+          imageUrl: curFgImg,
+          visible: curBg.fgVisible,
+          scale: curBg.fgScale,
+          offsetX: curBg.fgOffsetX,
+          offsetY: curBg.fgOffsetY,
+          rotation: curBg.fgRotation,
+          chromaEnabled: curBg.fgChromaEnabled,
+          chromaColor: curBg.fgChromaColor,
+          chromaSimilarity: curBg.fgChromaSimilarity,
+          chromaSmoothness: curBg.fgChromaSmoothness,
+          chromaSpill: curBg.fgChromaSpill,
+        }
       );
 
       fpsFrames += 1;
@@ -468,62 +508,9 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
         </div>
       )}
 
-      {/* Top-right compact stage actions (auto-hidden in pure avatar capture mode) */}
+      {/* Top-right fullscreen toggle (auto-hidden in pure avatar capture mode) */}
       {!isFullscreen ? (
-        <div className="absolute right-3 top-3 z-20 flex items-center gap-1.5">
-          {isCameraActive && (
-            <button
-              onClick={onCalibrate}
-              className={`flex h-10 w-10 items-center justify-center rounded-lg backdrop-blur-md transition-colors ${
-                calibrationStatus === 'sampling_neutral'
-                  ? 'animate-pulse bg-[#FF5C77] text-white'
-                  : 'bg-[#0F1115]/65 text-[#F4F5F7] hover:bg-[#0F1115]/90'
-              }`}
-              title="Kalibrasi netral wajah & mulut"
-              aria-label="Kalibrasi netral wajah & mulut"
-            >
-              <Crosshair className="h-4 w-4" />
-            </button>
-          )}
-          <button
-            onClick={onOpenExtCam}
-            className={`relative flex h-10 w-10 items-center justify-center rounded-lg backdrop-blur-md transition-colors ${
-              isExtCamBroadcasting
-                ? 'bg-[#FF5C77] text-white hover:bg-[#FF4262]'
-                : 'bg-[#0F1115]/65 text-[#F4F5F7] hover:bg-[#0F1115]/90'
-            }`}
-            title="Kamera Eksternal (Scan QR / OBS)"
-            aria-label="Kamera Eksternal (Scan QR / OBS)"
-          >
-            <QrCode className="h-4 w-4" />
-            {isExtCamBroadcasting && (
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-white" />
-            )}
-          </button>
-          <button
-            onClick={onSnapshot}
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0F1115]/65 text-[#F4F5F7] backdrop-blur-md transition-colors hover:bg-[#0F1115]/90"
-            title="Ambil foto avatar saja (PNG)"
-            aria-label="Ambil foto avatar saja (PNG)"
-          >
-            <Camera className="h-4 w-4" />
-          </button>
-          <button
-            onClick={onToggleRecord}
-            className={`flex h-10 w-10 items-center justify-center rounded-lg backdrop-blur-md transition-colors ${
-              isRecording
-                ? 'bg-red-600 text-white hover:bg-red-500'
-                : 'bg-[#0F1115]/65 text-[#F4F5F7] hover:bg-[#0F1115]/90'
-            }`}
-            title={isRecording ? 'Hentikan rekaman avatar' : 'Rekam avatar saja'}
-            aria-label={isRecording ? 'Hentikan rekaman avatar' : 'Rekam avatar saja'}
-          >
-            {isRecording ? (
-              <Square className="h-3.5 w-3.5 fill-current" />
-            ) : (
-              <Circle className="h-3.5 w-3.5 fill-[#FF5C77] text-[#FF5C77]" />
-            )}
-          </button>
+        <div className="absolute right-3 top-3 z-20 flex items-center">
           <button
             onClick={onToggleFullscreen}
             className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0F1115]/65 text-[#F4F5F7] backdrop-blur-md transition-colors hover:bg-[#0F1115]/90"

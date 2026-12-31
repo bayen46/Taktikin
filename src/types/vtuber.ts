@@ -74,11 +74,26 @@ export type BackgroundPresetId =
   | 'chroma_green'
   | 'chroma_blue'
   | 'transparent'
-  | 'custom';
+  | 'custom'
+  | 'custom_image';
 
 export interface BackgroundConfig {
   preset: BackgroundPresetId;
   customColor: string;
+  scale: number; // 0.5 to 3.0 (background image)
+  offsetX: number; // -100 to 100 (% of stage width)
+  offsetY: number; // -100 to 100 (% of stage height)
+  rotation: number; // -180 to 180 (degrees)
+  fgVisible: boolean; // foreground accessory layer visibility
+  fgScale: number; // 0.1 to 3.0
+  fgOffsetX: number; // -100 to 100 (% of stage width)
+  fgOffsetY: number; // -100 to 100 (% of stage height)
+  fgRotation: number; // -180 to 180 (degrees)
+  fgChromaEnabled: boolean; // chroma key cutout for foreground accessory
+  fgChromaColor: string; // hex key color (#00B140, #0047BB, etc.)
+  fgChromaSimilarity: number; // 5 to 90 (%)
+  fgChromaSmoothness: number; // 0 to 50 (%)
+  fgChromaSpill: number; // 0 to 100 (%)
 }
 
 export type StudioTab = 'stage' | 'live' | 'avatar' | 'tracking' | 'background';

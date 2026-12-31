@@ -141,6 +141,25 @@ export const BACKGROUND_PRESETS: {
   { id: 'custom', label: 'Kustom', color: '#2B223A' },
 ];
 
+export const DEFAULT_BACKGROUND_CONFIG = {
+  preset: 'podcast_studio' as BackgroundPresetId,
+  customColor: '#2B223A',
+  scale: 1,
+  offsetX: 0,
+  offsetY: 0,
+  rotation: 0,
+  fgVisible: true,
+  fgScale: 1,
+  fgOffsetX: 0,
+  fgOffsetY: 0,
+  fgRotation: 0,
+  fgChromaEnabled: false,
+  fgChromaColor: '#00B140',
+  fgChromaSimilarity: 32,
+  fgChromaSmoothness: 15,
+  fgChromaSpill: 35,
+};
+
 export const HAIR_SWATCHES = [
   '#2E3B56',
   '#24242E',

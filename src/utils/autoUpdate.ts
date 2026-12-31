@@ -227,6 +227,7 @@ export async function jumpToLiveOta(
     latestServerVersion: health.appVersion || null,
   });
 
+  window.__taktikinFlushPresets?.();
   window.location.replace(`${cleanOrigin}/?apk_ota=1`);
   return true;
 }
@@ -234,6 +235,7 @@ export async function jumpToLiveOta(
 export async function applyPendingUpdateNow(): Promise<void> {
   if (reloadingNow) return;
   reloadingNow = true;
+  window.__taktikinFlushPresets?.();
   refreshRuntimeFlags({
     phase: 'updating',
     message: 'Menerapkan pembaruan terbaru...',
@@ -252,6 +254,7 @@ export async function applyPendingUpdateNow(): Promise<void> {
 
 export function switchToOfflineApkBundle(): void {
   if (typeof window === 'undefined') return;
+  window.__taktikinFlushPresets?.();
   setLiveOtaEnabled(false);
   window.location.replace('https://localhost/?ota=0');
 }

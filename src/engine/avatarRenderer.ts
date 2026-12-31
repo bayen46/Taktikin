@@ -158,12 +158,172 @@ function getCachedBgImage(url: string): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null;
   let img = bgImageCache.get(url);
   if (!img) {
+    // Prevent unbounded memory growth when users replace uploaded data URLs
+    if (bgImageCache.size >= 10) {
+      for (const key of bgImageCache.keys()) {
+        if (key.startsWith('data:')) {
+          bgImageCache.delete(key);
+          if (bgImageCache.size < 8) break;
+        }
+      }
+    }
     img = new Image();
     img.referrerPolicy = 'no-referrer';
     img.src = url;
     bgImageCache.set(url, img);
   }
   return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+export interface BackgroundTransform {
+  scale?: number;
+  offsetX?: number;
+  offsetY?: number;
+  rotation?: number;
+}
+
+export interface ForegroundOverlay {
+  imageUrl?: string | null;
+  visible?: boolean;
+  scale?: number;
+  offsetX?: number;
+  offsetY?: number;
+  rotation?: number;
+  chromaEnabled?: boolean;
+  chromaColor?: string;
+  chromaSimilarity?: number;
+  chromaSmoothness?: number;
+  chromaSpill?: number;
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = (hex || '').trim().replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return [0, 177, 64];
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
+
+let cachedChromaKey = '';
+let cachedChromaCanvas: HTMLCanvasElement | null = null;
+
+function getChromaKeyedCanvas(
+  img: HTMLImageElement,
+  imageUrl: string,
+  hexColor: string,
+  similarity: number,
+  smoothness: number,
+  spill: number
+): HTMLCanvasElement {
+  const sim = Math.round(clamp(Number.isFinite(similarity) ? similarity : 32, 5, 90));
+  const soft = Math.round(clamp(Number.isFinite(smoothness) ? smoothness : 15, 0, 50));
+  const sp = Math.round(clamp(Number.isFinite(spill) ? spill : 35, 0, 100));
+  const color = (hexColor || '#00B140').toUpperCase();
+  const key = `${img.naturalWidth}x${img.naturalHeight}|${color}|${sim}|${soft}|${sp}|${imageUrl.length}|${imageUrl.slice(-32)}`;
+
+  if (cachedChromaCanvas && cachedChromaKey === key) {
+    return cachedChromaCanvas;
+  }
+
+  const canvas = cachedChromaCanvas || document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return canvas;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0);
+
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = imgData.data;
+
+  const [kr, kg, kb] = parseHexRgb(color);
+  const kMax = Math.max(kr, kg, kb);
+  const kMin = Math.min(kr, kg, kb);
+  const isNeutralKey = kMax - kMin < 40;
+
+  // YCbCr key reference for lighting-tolerant green/blue/color chroma keying
+  const ky = 0.299 * kr + 0.587 * kg + 0.114 * kb;
+  const kcb = -0.168736 * kr - 0.331264 * kg + 0.5 * kb;
+  const kcr = 0.5 * kr - 0.418688 * kg - 0.081312 * kb;
+
+  const threshold = sim;
+  const feather = Math.max(0.5, soft);
+  const spillStrength = sp / 100;
+  const isGreenDominant = !isNeutralKey && kg > kr + 12 && kg > kb + 12;
+  const isBlueDominant = !isNeutralKey && kb > kr + 12 && kb > kg + 12;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3];
+    if (a === 0) continue;
+
+    let r = data[i];
+    let g = data[i + 1];
+    let b = data[i + 2];
+
+    let dist: number;
+    if (isNeutralKey) {
+      // RGB Euclidean distance works best for white/black/gray backgrounds
+      dist = Math.hypot(r - kr, g - kg, b - kb) / 4.4167;
+    } else {
+      const y = 0.299 * r + 0.587 * g + 0.114 * b;
+      const cb = -0.168736 * r - 0.331264 * g + 0.5 * b;
+      const cr = 0.5 * r - 0.418688 * g - 0.081312 * b;
+      dist = Math.hypot((cb - kcb) * 1.15, (cr - kcr) * 1.15, (y - ky) * 0.32) / 1.85;
+    }
+
+    if (dist <= threshold) {
+      data[i + 3] = 0;
+      continue;
+    }
+
+    if (dist < threshold + feather) {
+      const t = (dist - threshold) / feather;
+      const smooth = t * t * (3 - 2 * t);
+      data[i + 3] = Math.round(a * smooth);
+
+      if (spillStrength > 0) {
+        const edgeMix = spillStrength * (1 - smooth * 0.65);
+        if (isGreenDominant) {
+          const limit = Math.max(r, b);
+          if (g > limit) g = Math.round(g - (g - limit) * edgeMix);
+        } else if (isBlueDominant) {
+          const limit = Math.max(r, g);
+          if (b > limit) b = Math.round(b - (b - limit) * edgeMix);
+        }
+        data[i] = r;
+        data[i + 1] = g;
+        data[i + 2] = b;
+      }
+    } else if (spillStrength > 0) {
+      // Mild edge/reflection despill for remaining green/blue bounce light
+      if (isGreenDominant) {
+        const limit = (r + b) * 0.5 + 14;
+        if (g > limit) {
+          data[i + 1] = Math.round(g - (g - limit) * spillStrength * 0.55);
+        }
+      } else if (isBlueDominant) {
+        const limit = (r + g) * 0.5 + 14;
+        if (b > limit) {
+          data[i + 2] = Math.round(b - (b - limit) * spillStrength * 0.55);
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  cachedChromaKey = key;
+  cachedChromaCanvas = canvas;
+  return canvas;
 }
 
 export function renderAvatarFrame(
@@ -175,7 +335,9 @@ export function renderAvatarFrame(
   physics: PhysicsState,
   expression: ExpressionId,
   backgroundColor: string | null,
-  backgroundImageUrl?: string | null
+  backgroundImageUrl?: string | null,
+  backgroundTransform?: BackgroundTransform,
+  foregroundOverlay?: ForegroundOverlay
 ) {
   ctx.clearRect(0, 0, width, height);
 
@@ -186,12 +348,43 @@ export function renderAvatarFrame(
     const bgImg = backgroundImageUrl ? getCachedBgImage(backgroundImageUrl) : null;
     if (bgImg) {
       // Cover-crop background image cleanly across portrait & landscape stages
-      const scale = Math.max(width / bgImg.naturalWidth, height / bgImg.naturalHeight);
-      const drawW = bgImg.naturalWidth * scale;
-      const drawH = bgImg.naturalHeight * scale;
-      const drawX = (width - drawW) * 0.5;
-      const drawY = (height - drawH) * 0.5;
-      ctx.drawImage(bgImg, drawX, drawY, drawW, drawH);
+      const coverScale = Math.max(width / bgImg.naturalWidth, height / bgImg.naturalHeight);
+      const drawW = bgImg.naturalWidth * coverScale;
+      const drawH = bgImg.naturalHeight * coverScale;
+
+      const userScale = clamp(
+        Number.isFinite(backgroundTransform?.scale) ? Number(backgroundTransform!.scale) : 1,
+        0.5,
+        3
+      );
+      const ox =
+        clamp(
+          Number.isFinite(backgroundTransform?.offsetX) ? Number(backgroundTransform!.offsetX) : 0,
+          -100,
+          100
+        ) / 100;
+      const oy =
+        clamp(
+          Number.isFinite(backgroundTransform?.offsetY) ? Number(backgroundTransform!.offsetY) : 0,
+          -100,
+          100
+        ) / 100;
+      const rotDeg = clamp(
+        Number.isFinite(backgroundTransform?.rotation) ? Number(backgroundTransform!.rotation) : 0,
+        -180,
+        180
+      );
+
+      ctx.save();
+      ctx.translate(width * 0.5 + ox * width, height * 0.5 + oy * height);
+      if (rotDeg !== 0) {
+        ctx.rotate((rotDeg * Math.PI) / 180);
+      }
+      if (userScale !== 1) {
+        ctx.scale(userScale, userScale);
+      }
+      ctx.drawImage(bgImg, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+      ctx.restore();
 
       // Subtle studio depth vignette so the foreground VTuber character stays crisp
       const vignette = ctx.createRadialGradient(
@@ -1109,4 +1302,59 @@ export function renderAvatarFrame(
 
   ctx.restore(); // End head group
   ctx.restore(); // End root transform
+
+  // --- Foreground Overlay Layer (uploaded accessories: mic, desk, frame, sticker, etc.) ---
+  if (foregroundOverlay?.imageUrl && foregroundOverlay.visible !== false) {
+    const fgImg = getCachedBgImage(foregroundOverlay.imageUrl);
+    if (fgImg) {
+      // Contain-fit so full accessory stays visible before user scales/pans/rotates it
+      const containScale = Math.min(width / fgImg.naturalWidth, height / fgImg.naturalHeight);
+      const drawW = fgImg.naturalWidth * containScale;
+      const drawH = fgImg.naturalHeight * containScale;
+
+      const userScale = clamp(
+        Number.isFinite(foregroundOverlay.scale) ? Number(foregroundOverlay.scale) : 1,
+        0.1,
+        3
+      );
+      const ox =
+        clamp(
+          Number.isFinite(foregroundOverlay.offsetX) ? Number(foregroundOverlay.offsetX) : 0,
+          -100,
+          100
+        ) / 100;
+      const oy =
+        clamp(
+          Number.isFinite(foregroundOverlay.offsetY) ? Number(foregroundOverlay.offsetY) : 0,
+          -100,
+          100
+        ) / 100;
+      const rotDeg = clamp(
+        Number.isFinite(foregroundOverlay.rotation) ? Number(foregroundOverlay.rotation) : 0,
+        -180,
+        180
+      );
+
+      ctx.save();
+      ctx.translate(width * 0.5 + ox * width, height * 0.5 + oy * height);
+      if (rotDeg !== 0) {
+        ctx.rotate((rotDeg * Math.PI) / 180);
+      }
+      if (userScale !== 1) {
+        ctx.scale(userScale, userScale);
+      }
+      const fgSource = foregroundOverlay.chromaEnabled
+        ? getChromaKeyedCanvas(
+            fgImg,
+            foregroundOverlay.imageUrl,
+            foregroundOverlay.chromaColor || '#00B140',
+            foregroundOverlay.chromaSimilarity ?? 32,
+            foregroundOverlay.chromaSmoothness ?? 15,
+            foregroundOverlay.chromaSpill ?? 35
+          )
+        : fgImg;
+      ctx.drawImage(fgSource, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+      ctx.restore();
+    }
+  }
 }
