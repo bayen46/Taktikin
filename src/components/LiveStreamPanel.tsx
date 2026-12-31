@@ -28,6 +28,7 @@ import {
   Volume2,
   VolumeX,
   Zap,
+  Globe,
 } from 'lucide-react';
 import {
   AI_STYLE_PRESETS,
@@ -52,6 +53,13 @@ import {
   VoiceGender,
 } from '../types/vtuber';
 import type { IncomingEventInput, TtsVoiceOption } from '../hooks/useTikTokLive';
+import {
+  getApiBaseUrl,
+  getCustomApiBaseUrl,
+  isAiStudioPreviewUrl,
+  isNativeApk,
+  setCustomApiBaseUrl,
+} from '../utils/api';
 
 interface LiveStreamPanelProps {
   liveMode: LiveMode;
@@ -75,6 +83,7 @@ interface LiveStreamPanelProps {
   onPreviewVoice: (sampleText?: string) => void;
   onConnectTikTok: (username: string) => void;
   onDisconnectTikTok: () => void;
+  onReconnectServer?: () => void;
   onEnqueueEvent: (input: IncomingEventInput) => void;
   onReplyWithAi: (ev: LiveEvent) => void;
   onSpeakCustomMessage: (
@@ -112,6 +121,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
   onPreviewVoice,
   onConnectTikTok,
   onDisconnectTikTok,
+  onReconnectServer,
   onEnqueueEvent,
   onReplyWithAi,
   onSpeakCustomMessage,
@@ -136,9 +146,65 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
   const [voiceTestText, setVoiceTestText] = useState('');
   const [showManualInput, setShowManualInput] = useState(false);
   const [showWebhookConfig, setShowWebhookConfig] = useState(false);
+  const [showServerConfig, setShowServerConfig] = useState(
+    () => isNativeApk() && isAiStudioPreviewUrl(getApiBaseUrl())
+  );
+  const [serverUrlInput, setServerUrlInput] = useState(
+    () => getCustomApiBaseUrl() || getApiBaseUrl()
+  );
+  const [serverCheckStatus, setServerCheckStatus] = useState<{
+    kind: 'idle' | 'checking' | 'ok' | 'error';
+    message: string;
+  }>({ kind: 'idle', message: '' });
   const [copiedKey, setCopiedKey] = useState(false);
 
   const MAX_INSTRUCTION_LEN = 2000;
+
+  const handleSaveAndTestServer = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    try {
+      const saved = setCustomApiBaseUrl(serverUrlInput);
+      const target = saved || getApiBaseUrl();
+      setServerCheckStatus({ kind: 'checking', message: 'Memeriksa koneksi server...' });
+      onReconnectServer?.();
+      const healthUrl = target ? `${target}/api/health` : '/api/health';
+      const res = await fetch(healthUrl, { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        setServerCheckStatus({
+          kind: 'ok',
+          message: 'Terhubung ke server. Koneksi Wi-Fi & Data Seluler siap dipakai.',
+        });
+      } else {
+        setServerCheckStatus({
+          kind: 'error',
+          message: `Server merespons HTTP ${res.status}. Pastikan URL mengarah ke server Taktikin yang aktif.`,
+        });
+      }
+    } catch (err) {
+      const target = serverUrlInput.trim() || getApiBaseUrl();
+      if (err instanceof Error && err.message.startsWith('Format URL')) {
+        setServerCheckStatus({ kind: 'error', message: err.message });
+      } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setServerCheckStatus({
+          kind: 'error',
+          message: 'Perangkat sedang offline. Aktifkan Wi-Fi atau Data Seluler.',
+        });
+      } else if (isNativeApk() && isAiStudioPreviewUrl(target)) {
+        setServerCheckStatus({
+          kind: 'error',
+          message:
+            'URL preview AI Studio memblokir akses dari APK. Publish aplikasi dulu lalu tempel URL publiknya di sini.',
+        });
+      } else {
+        setServerCheckStatus({
+          kind: 'error',
+          message:
+            'Tidak dapat menghubungi server. Periksa URL server dan izin Wi-Fi / Data Seluler.',
+        });
+      }
+    }
+  };
 
   const handleSelectVoiceGender = (gender: VoiceGender) => {
     const opt = VOICE_GENDER_OPTIONS.find((o) => o.id === gender) || VOICE_GENDER_OPTIONS[0];
@@ -309,10 +375,9 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
     });
   };
 
-  const webhookUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/api/tiktok-live/event`
-      : '/api/tiktok-live/event';
+  const activeBaseOrigin =
+    getApiBaseUrl() || (typeof window !== 'undefined' ? window.location.origin : '');
+  const webhookUrl = activeBaseOrigin ? `${activeBaseOrigin}/api/tiktok-live/event` : '/api/tiktok-live/event';
 
   const samplePayload = JSON.stringify(
     {
@@ -1364,6 +1429,83 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
               {copiedKey ? 'Disalin' : 'Salin Contoh Webhook'}
             </button>
           </div>
+        )}
+      </div>
+
+      {/* Server Backend Configuration (for Android APK / Wi-Fi & Cellular Data) */}
+      <div className="rounded-xl border border-white/8 bg-[#1B1F27]">
+        <button
+          type="button"
+          onClick={() => setShowServerConfig((v) => !v)}
+          className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+        >
+          <span className="flex items-center gap-2">
+            <Globe className="h-3.5 w-3.5 text-[#FF5C77]" />
+            <span>Server Backend (APK &amp; Jaringan)</span>
+          </span>
+          {showServerConfig ? (
+            <ChevronUp className="h-4 w-4 text-[#9AA0AD]" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-[#9AA0AD]" />
+          )}
+        </button>
+        {showServerConfig && (
+          <form
+            onSubmit={handleSaveAndTestServer}
+            className="space-y-3 border-t border-white/8 px-3.5 py-3 text-xs"
+          >
+            <p className="leading-relaxed text-[#9AA0AD]">
+              Untuk koneksi TikTok Live &amp; AI di APK lewat Wi-Fi atau Data Seluler, gunakan
+              URL publik hasil <strong>Publish</strong> aplikasi atau server Taktikin Anda sendiri.
+            </p>
+            <input
+              type="url"
+              value={serverUrlInput}
+              onChange={(e) => setServerUrlInput(e.target.value)}
+              placeholder="https://url-publish-anda.run.app"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-[#0F1115] px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
+            />
+            {serverCheckStatus.kind !== 'idle' && (
+              <p
+                className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
+                  serverCheckStatus.kind === 'ok'
+                    ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
+                    : serverCheckStatus.kind === 'checking'
+                      ? 'border-white/10 bg-[#0F1115] text-[#C8CDD8]'
+                      : 'border-amber-400/25 bg-amber-500/10 text-amber-100'
+                }`}
+              >
+                {serverCheckStatus.message}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={serverCheckStatus.kind === 'checking'}
+                className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FF5C77] px-3 text-xs font-semibold text-white hover:bg-[#FF4262] disabled:opacity-60"
+              >
+                {serverCheckStatus.kind === 'checking' && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                <span>Simpan &amp; Tes</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomApiBaseUrl('');
+                  setServerUrlInput(getApiBaseUrl());
+                  setServerCheckStatus({ kind: 'idle', message: '' });
+                  onReconnectServer?.();
+                }}
+                className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+              >
+                Reset
+              </button>
+            </div>
+          </form>
         )}
       </div>
 

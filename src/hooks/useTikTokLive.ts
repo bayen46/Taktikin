@@ -10,7 +10,7 @@ import {
   StageCaption,
   TikTokConnectionStatus,
 } from '../types/vtuber';
-import { apiUrl } from '../utils/api';
+import { apiUrl, formatServerConnectionError } from '../utils/api';
 
 interface UseTikTokLiveOptions {
   liveMode: LiveMode;
@@ -86,6 +86,7 @@ export function useTikTokLive({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
+  const [serverRevision, setServerRevision] = useState(0);
   const [availableVoices, setAvailableVoices] = useState<TtsVoiceOption[]>([]);
   const [tiktokStatus, setTiktokStatus] = useState<TikTokConnectionStatus>(DEFAULT_TIKTOK_STATUS);
   const [activeGiftAlert, setActiveGiftAlert] = useState<GiftAlertBanner | null>(null);
@@ -741,27 +742,32 @@ export function useTikTokLive({
         .map((item) => `${item.user}: ${item.text} -> ${item.aiReply || ''}`);
 
       const p = personaRef.current;
-      const res = await fetch(apiUrl('/api/tiktok-ai/respond'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          eventType: ev.type,
-          user: ev.user,
-          text: ev.text,
-          giftName: ev.giftName,
-          coins: ev.coins,
-          repeatCount: ev.repeatCount,
-          hostName: p.hostName,
-          style: p.style,
-          topic: p.topic,
-          slogan: p.slogan || '',
-          comedyLevel: typeof p.comedyLevel === 'number' ? p.comedyLevel : 50,
-          fastMode: p.fastReplyMode !== false,
-          customInstruction: p.customInstruction,
-          voiceGender: p.voiceGender || 'auto',
-          recentContext,
-        }),
-      });
+      let res: Response;
+      try {
+        res = await fetch(apiUrl('/api/tiktok-ai/respond'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventType: ev.type,
+            user: ev.user,
+            text: ev.text,
+            giftName: ev.giftName,
+            coins: ev.coins,
+            repeatCount: ev.repeatCount,
+            hostName: p.hostName,
+            style: p.style,
+            topic: p.topic,
+            slogan: p.slogan || '',
+            comedyLevel: typeof p.comedyLevel === 'number' ? p.comedyLevel : 50,
+            fastMode: p.fastReplyMode !== false,
+            customInstruction: p.customInstruction,
+            voiceGender: p.voiceGender || 'auto',
+            recentContext,
+          }),
+        });
+      } catch {
+        throw new Error(formatServerConnectionError());
+      }
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1057,7 +1063,7 @@ export function useTikTokLive({
       es?.close();
       setSseConnected(false);
     };
-  }, [persona.roomKey, enqueueEvent]);
+  }, [persona.roomKey, serverRevision, enqueueEvent]);
 
   const connectByUsername = useCallback(async (rawUsername: string) => {
     const key = personaRef.current.roomKey?.trim();
@@ -1097,7 +1103,7 @@ export function useTikTokLive({
         username: cleaned.replace(/^@+/, '').toLowerCase(),
         viewerCount: 0,
         totalLikes: 0,
-        error: 'Tidak dapat menghubungi server. Periksa koneksi internet Anda.',
+        error: formatServerConnectionError(),
       });
     }
   }, []);
@@ -1234,6 +1240,10 @@ export function useTikTokLive({
     setStats({ totalCoins: 0, totalGifts: 0, totalComments: 0, totalInteractions: 0 });
   }, [stopSpeaking]);
 
+  const reconnectServer = useCallback(() => {
+    setServerRevision((r) => r + 1);
+  }, []);
+
   return {
     events,
     stats,
@@ -1250,6 +1260,7 @@ export function useTikTokLive({
     previewVoice,
     connectByUsername,
     disconnectTikTok,
+    reconnectServer,
     enqueueEvent,
     replyManuallyWithAi,
     speakCustomMessage,

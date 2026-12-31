@@ -295,14 +295,17 @@ async function startServer() {
   const NATIVE_ORIGINS = new Set([
     'https://localhost',
     'http://localhost',
+    'http://127.0.0.1',
     'capacitor://localhost',
+    'ionic://localhost',
+    'app://localhost',
   ]);
   app.use('/api', (req: Request, res: Response, next) => {
     const origin = req.headers.origin;
     if (origin && NATIVE_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Cache-Control');
       res.setHeader('Vary', 'Origin');
       if (req.method === 'OPTIONS') {
         res.status(204).end();

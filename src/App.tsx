@@ -466,6 +466,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           onPreviewVoice={live.previewVoice}
           onConnectTikTok={live.connectByUsername}
           onDisconnectTikTok={live.disconnectTikTok}
+          onReconnectServer={live.reconnectServer}
           onEnqueueEvent={live.enqueueEvent}
           onReplyWithAi={live.replyManuallyWithAi}
           onSpeakCustomMessage={live.speakCustomMessage}
