@@ -109,6 +109,7 @@ export function useTikTokLive({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const activeStreamSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const ttsAbortRef = useRef<AbortController | null>(null);
+  const ttsCooldownUntilRef = useRef<number>(0);
   const speakGenRef = useRef(0);
   const activeProcessIdRef = useRef(0);
   const prefetchMapRef = useRef<Map<string, Promise<AiReplyPayload>>>(new Map());
@@ -404,6 +405,25 @@ export function useTikTokLive({
           return;
         }
 
+        // Skip Gemini TTS requests while cooling down from a 429/RESOURCE_EXHAUSTED response
+        if (Date.now() < ttsCooldownUntilRef.current) {
+          speakWithBrowserTts();
+          return;
+        }
+
+        const isQuotaMessage = (msg?: string) =>
+          typeof msg === 'string' &&
+          /kuota|RESOURCE_EXHAUSTED|quota|rate.?limit|429/i.test(msg);
+
+        class TtsQuotaError extends Error {
+          retryAfterSec: number;
+          constructor(message: string, retryAfterSec = 60) {
+            super(message);
+            this.name = 'TtsQuotaError';
+            this.retryAfterSec = retryAfterSec;
+          }
+        }
+
         const streamGeminiTts = async (
           aiVoice: string,
           controller: AbortController
@@ -441,8 +461,20 @@ export function useTikTokLive({
           });
 
           if (!res.ok || !res.body) {
-            const errData = await res.json().catch(() => ({}));
-            throw new Error(errData?.error || `TTS stream gagal (HTTP ${res.status}).`);
+            const errData = (await res.json().catch(() => ({}))) as {
+              error?: string;
+              code?: string;
+              retryAfterSec?: number;
+            };
+            const message = errData?.error || `TTS stream gagal (HTTP ${res.status}).`;
+            if (
+              res.status === 429 ||
+              errData?.code === 'QUOTA_EXCEEDED' ||
+              isQuotaMessage(message)
+            ) {
+              throw new TtsQuotaError(message, errData?.retryAfterSec);
+            }
+            throw new Error(message);
           }
 
           const gain = ctx.createGain();
@@ -536,13 +568,22 @@ export function useTikTokLive({
             for (const line of lines) {
               const trimmed = line.trim();
               if (!trimmed) continue;
-              let msg: { chunk?: string; error?: string; done?: boolean };
+              let msg: {
+                chunk?: string;
+                error?: string;
+                code?: string;
+                retryAfterSec?: number;
+                done?: boolean;
+              };
               try {
                 msg = JSON.parse(trimmed);
               } catch {
                 continue;
               }
               if (msg.error) {
+                if (msg.code === 'QUOTA_EXCEEDED' || isQuotaMessage(msg.error)) {
+                  throw new TtsQuotaError(msg.error, msg.retryAfterSec);
+                }
                 throw new Error(msg.error);
               }
               if (msg.chunk) {
@@ -553,10 +594,21 @@ export function useTikTokLive({
 
           if (lineBuf.trim()) {
             try {
-              const tail = JSON.parse(lineBuf.trim()) as { chunk?: string; error?: string };
-              if (tail.error) throw new Error(tail.error);
+              const tail = JSON.parse(lineBuf.trim()) as {
+                chunk?: string;
+                error?: string;
+                code?: string;
+                retryAfterSec?: number;
+              };
+              if (tail.error) {
+                if (tail.code === 'QUOTA_EXCEEDED' || isQuotaMessage(tail.error)) {
+                  throw new TtsQuotaError(tail.error, tail.retryAfterSec);
+                }
+                throw new Error(tail.error);
+              }
               if (tail.chunk) schedulePcmBase64(tail.chunk);
             } catch (e) {
+              if (e instanceof TtsQuotaError) throw e;
               if (e instanceof Error && !startedSpeaking) throw e;
             }
           }
@@ -611,6 +663,12 @@ export function useTikTokLive({
               try {
                 const streamed = await streamGeminiTts(aiVoice, controller);
                 if (streamed || gen !== speakGenRef.current) {
+                  if (streamed) {
+                    ttsCooldownUntilRef.current = 0;
+                    setAiError((prev) =>
+                      prev && /kuota (suara|tts) gemini/i.test(prev) ? null : prev
+                    );
+                  }
                   resolve();
                   return;
                 }
@@ -619,8 +677,10 @@ export function useTikTokLive({
                   resolve();
                   return;
                 }
-                // Fall through cleanly to unary WAV endpoint if stream fails
-                void streamErr;
+                // Never fall through to unary /tts on quota errors (prevents burning 2x quota)
+                if (streamErr instanceof TtsQuotaError) {
+                  throw streamErr;
+                }
               }
             }
 
@@ -640,10 +700,29 @@ export function useTikTokLive({
               return;
             }
 
-            const data = await res.json().catch(() => ({}));
+            const data = (await res.json().catch(() => ({}))) as {
+              audioBase64?: string;
+              mimeType?: string;
+              error?: string;
+              code?: string;
+              retryAfterSec?: number;
+            };
             if (!res.ok || !data?.audioBase64) {
-              throw new Error(data?.error || `TTS AI gagal (HTTP ${res.status}).`);
+              const message = data?.error || `TTS AI gagal (HTTP ${res.status}).`;
+              if (
+                res.status === 429 ||
+                data?.code === 'QUOTA_EXCEEDED' ||
+                isQuotaMessage(message)
+              ) {
+                throw new TtsQuotaError(message, data?.retryAfterSec);
+              }
+              throw new Error(message);
             }
+
+            ttsCooldownUntilRef.current = 0;
+            setAiError((prev) =>
+              prev && /kuota (suara|tts) gemini/i.test(prev) ? null : prev
+            );
 
             const binStr = window.atob(data.audioBase64);
             const bytes = new Uint8Array(binStr.length);
@@ -699,6 +778,15 @@ export function useTikTokLive({
           } catch (err) {
             if (controller.signal.aborted || gen !== speakGenRef.current) {
               resolve();
+              return;
+            }
+            if (err instanceof TtsQuotaError) {
+              const cooldownSec = Math.max(15, Math.min(300, Math.round(err.retryAfterSec || 60)));
+              ttsCooldownUntilRef.current = Date.now() + cooldownSec * 1000;
+              setAiError(
+                `Kuota suara Gemini sedang penuh. Otomatis memakai suara perangkat selama ~${cooldownSec} detik agar suara live tetap berjalan.`
+              );
+              speakWithBrowserTts();
               return;
             }
             if (forceTts && err instanceof Error && err.message) {

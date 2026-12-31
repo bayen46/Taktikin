@@ -600,12 +600,27 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                   {recoveryError && <p className="text-[11px] text-rose-200">{recoveryError}</p>}
                 </form>
               )}
-              <button
-                onClick={onClearAiError}
-                className="mt-1.5 font-semibold text-amber-300 underline"
-              >
-                Tutup pesan
-              </button>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                {/kuota (suara|tts) gemini/i.test(aiError) && safeGeminiVoice !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSelectGeminiVoice('');
+                      onClearAiError();
+                    }}
+                    className="rounded-lg bg-amber-400/20 px-2.5 py-1.5 font-semibold text-amber-200 transition-colors hover:bg-amber-400/30"
+                  >
+                    Pakai Suara Perangkat
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClearAiError}
+                  className="font-semibold text-amber-300 underline"
+                >
+                  Tutup pesan
+                </button>
+              </div>
             </div>
           )}
 

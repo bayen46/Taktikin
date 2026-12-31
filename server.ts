@@ -1215,13 +1215,92 @@ async function startServer() {
     }
   });
 
-  // Server-side Gemini TTS endpoint (gemini-3.8-flash-lite-tts via v1beta audioAi)
+  const TTS_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
+  const TTS_QUOTA_COOLDOWN_MS = 60_000;
+  const TTS_CACHE_TTL_MS = 10 * 60_000;
+  const TTS_CACHE_MAX_ITEMS = 40;
+  const ttsModelCooldownUntil = new Map<string, number>();
+  const ttsAudioCache = new Map<string, { audioBase64: string; mimeType: string; voice: string; expiresAt: number }>();
+
+  const isGeminiQuotaError = (err: unknown): boolean => {
+    const status =
+      typeof (err as { status?: number })?.status === 'number'
+        ? (err as { status: number }).status
+        : 0;
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    return (
+      status === 429 ||
+      /RESOURCE_EXHAUSTED|quota|rate.?limit|too many requests/i.test(msg)
+    );
+  };
+
+  const isGeminiAuthError = (err: unknown): boolean => {
+    const status =
+      typeof (err as { status?: number })?.status === 'number'
+        ? (err as { status: number }).status
+        : 0;
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    return status === 403 || /PERMISSION_DENIED|API_KEY_INVALID/i.test(msg);
+  };
+
+  const getAvailableTtsModels = (): { models: string[]; retryAfterSec: number } => {
+    const now = Date.now();
+    const models: string[] = [];
+    let earliestRetry = Infinity;
+    for (const model of TTS_MODELS) {
+      const blockedUntil = ttsModelCooldownUntil.get(model) ?? 0;
+      if (blockedUntil <= now) {
+        models.push(model);
+      } else {
+        earliestRetry = Math.min(earliestRetry, blockedUntil);
+      }
+    }
+    const retryAfterSec =
+      models.length === 0 && Number.isFinite(earliestRetry)
+        ? Math.max(10, Math.ceil((earliestRetry - now) / 1000))
+        : 60;
+    return { models, retryAfterSec };
+  };
+
+  const getCachedTtsAudio = (key: string) => {
+    const entry = ttsAudioCache.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt <= Date.now()) {
+      ttsAudioCache.delete(key);
+      return null;
+    }
+    // Refresh LRU order
+    ttsAudioCache.delete(key);
+    ttsAudioCache.set(key, entry);
+    return entry;
+  };
+
+  const setCachedTtsAudio = (
+    key: string,
+    payload: { audioBase64: string; mimeType: string; voice: string }
+  ) => {
+    if (ttsAudioCache.size >= TTS_CACHE_MAX_ITEMS) {
+      const oldestKey = ttsAudioCache.keys().next().value;
+      if (oldestKey) ttsAudioCache.delete(oldestKey);
+    }
+    ttsAudioCache.set(key, { ...payload, expiresAt: Date.now() + TTS_CACHE_TTL_MS });
+  };
+
+  const sendTtsQuotaResponse = (res: Response, retryAfterSec: number) => {
+    const safeRetry = Math.max(10, Math.min(300, Math.round(retryAfterSec || 60)));
+    res.setHeader('Retry-After', String(safeRetry));
+    res.status(429).json({
+      code: 'QUOTA_EXCEEDED',
+      retryAfterSec: safeRetry,
+      error: `Kuota suara Gemini sedang penuh. Otomatis beralih ke suara perangkat selama ~${safeRetry} detik.`,
+    });
+  };
+
+  // Server-side Gemini TTS endpoint (gemini-3.8-flash-lite-tts with fallback to gemini-3.8-flash-tts)
   app.post('/api/tiktok-ai/tts', async (req: Request, res: Response) => {
     const clientIp = req.ip || 'local';
     if (!checkRateLimit(ttsRateMap, clientIp, 45)) {
-      res.status(429).json({
-        error: 'Batas permintaan suara TTS per menit tercapai. Tunggu sebentar.',
-      });
+      sendTtsQuotaResponse(res, 20);
       return;
     }
 
@@ -1246,73 +1325,104 @@ async function startServer() {
       cleanString(body.styleDesc, 200) ||
       'Hangat, ceria, cepat seperti komedian stand-up Indonesia yang akrab';
 
-    try {
-      const interaction = await audioAi.interactions.create({
-        model: 'gemini-3.8-flash-lite-tts',
-        input: [
-          {
-            type: 'text',
-            text,
-            annotations: [
+    const cacheable = text.length <= 180;
+    const cacheKey = cacheable ? `${voice}|${styleDesc}|${text.toLowerCase()}` : '';
+    if (cacheable) {
+      const cached = getCachedTtsAudio(cacheKey);
+      if (cached) {
+        res.json({
+          audioBase64: cached.audioBase64,
+          mimeType: cached.mimeType,
+          voice: cached.voice,
+        });
+        return;
+      }
+    }
+
+    const { models, retryAfterSec } = getAvailableTtsModels();
+    if (models.length === 0) {
+      sendTtsQuotaResponse(res, retryAfterSec);
+      return;
+    }
+
+    let lastErr: unknown = null;
+    let sawQuotaErr = false;
+
+    for (const model of models) {
+      try {
+        const interaction = await audioAi.interactions.create({
+          model,
+          input: [
+            {
+              type: 'text',
+              text,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style: styleDesc,
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
               {
-                type: 'speech_metadata',
-                style: styleDesc,
+                language: 'id-ID',
+                voice,
               },
             ],
           },
-        ],
-        response_format: { type: 'audio' },
-        generation_config: {
-          speech_config: [
-            {
-              language: 'id-ID',
-              voice,
-            },
-          ],
-        },
-        store: false,
-      });
-
-      const audio = interaction.output_audio;
-      if (!audio?.data) {
-        res.status(502).json({ error: 'Audio TTS dari AI kosong. Silakan coba lagi.' });
-        return;
-      }
-
-      res.json({
-        audioBase64: audio.data,
-        mimeType: 'audio/wav',
-        voice,
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Gagal membuat audio TTS.';
-      const status =
-        typeof (err as { status?: number })?.status === 'number'
-          ? (err as { status: number }).status
-          : 502;
-      if (status === 403 || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
-        res.status(403).json({
-          error: 'API key tidak valid atau tidak memiliki izin untuk TTS.',
+          store: false,
         });
+
+        const audio = interaction.output_audio;
+        if (!audio?.data) {
+          lastErr = new Error('Audio TTS dari AI kosong.');
+          continue;
+        }
+
+        const payload = {
+          audioBase64: audio.data,
+          mimeType: 'audio/wav',
+          voice,
+        };
+        if (cacheable) {
+          setCachedTtsAudio(cacheKey, payload);
+        }
+        res.json(payload);
         return;
+      } catch (err: unknown) {
+        lastErr = err;
+        if (isGeminiAuthError(err)) {
+          res.status(403).json({
+            error: 'API key tidak valid atau tidak memiliki izin untuk TTS.',
+          });
+          return;
+        }
+        if (isGeminiQuotaError(err)) {
+          sawQuotaErr = true;
+          ttsModelCooldownUntil.set(model, Date.now() + TTS_QUOTA_COOLDOWN_MS);
+          continue;
+        }
+        break;
       }
-      if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
-        res.status(429).json({
-          error: 'Kuota TTS Gemini sedang penuh. Tunggu sebentar lalu coba lagi.',
-        });
-        return;
-      }
-      res.status(502).json({ error: `Gagal membuat suara TTS AI: ${msg}` });
     }
+
+    if (sawQuotaErr) {
+      const nextRetry = getAvailableTtsModels().retryAfterSec;
+      sendTtsQuotaResponse(res, nextRetry);
+      return;
+    }
+    const msg = lastErr instanceof Error ? lastErr.message : 'Gagal membuat audio TTS.';
+    res.status(502).json({ error: `Gagal membuat suara TTS AI: ${msg}` });
   });
 
   // Streaming Gemini TTS endpoint for low-latency viewer communication (raw 24kHz PCM chunks)
   app.post('/api/tiktok-ai/tts-stream', async (req: Request, res: Response) => {
     const clientIp = req.ip || 'local';
     if (!checkRateLimit(ttsRateMap, clientIp, 45)) {
-      res.status(429).json({
-        error: 'Batas permintaan suara TTS per menit tercapai. Tunggu sebentar.',
-      });
+      sendTtsQuotaResponse(res, 20);
       return;
     }
 
@@ -1336,6 +1446,12 @@ async function startServer() {
     const styleDesc =
       cleanString(body.styleDesc, 200) ||
       'Hangat, ceria, cepat seperti komedian stand-up Indonesia yang akrab';
+
+    const { models, retryAfterSec } = getAvailableTtsModels();
+    if (models.length === 0) {
+      sendTtsQuotaResponse(res, retryAfterSec);
+      return;
+    }
 
     const abortController = new AbortController();
     res.on('close', () => {
@@ -1344,71 +1460,126 @@ async function startServer() {
       }
     });
 
-    try {
-      const stream = await audioAi.interactions.create({
-        model: 'gemini-3.8-flash-lite-tts',
-        input: [
-          {
-            type: 'text',
-            text,
-            annotations: [
+    let lastErr: unknown = null;
+    let sawQuotaErr = false;
+
+    for (const model of models) {
+      if (abortController.signal.aborted) return;
+      try {
+        const stream = await audioAi.interactions.create({
+          model,
+          input: [
+            {
+              type: 'text',
+              text,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style: styleDesc,
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
               {
-                type: 'speech_metadata',
-                style: styleDesc,
+                language: 'id-ID',
+                voice,
               },
             ],
           },
-        ],
-        response_format: { type: 'audio' },
-        generation_config: {
-          speech_config: [
-            {
-              language: 'id-ID',
-              voice,
-            },
-          ],
-        },
-        stream: true,
-        store: false,
-      });
-
-      res.status(200);
-      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-cache, no-transform');
-      res.setHeader('X-Accel-Buffering', 'no');
-      res.flushHeaders?.();
-
-      let sentAnyChunk = false;
-      for await (const event of stream) {
-        if (abortController.signal.aborted || res.writableEnded) break;
-        if (event.event_type === 'step.delta' && event.delta?.type === 'audio' && event.delta.data) {
-          sentAnyChunk = true;
-          res.write(`${JSON.stringify({ chunk: event.delta.data })}\n`);
-        }
-      }
-
-      if (!sentAnyChunk && !res.writableEnded) {
-        res.write(`${JSON.stringify({ error: 'Audio streaming kosong.' })}\n`);
-      } else if (!res.writableEnded) {
-        res.write(`${JSON.stringify({ done: true })}\n`);
-      }
-      if (!res.writableEnded) res.end();
-    } catch (err: unknown) {
-      if (abortController.signal.aborted) return;
-      const msg = err instanceof Error ? err.message : 'Gagal membuat streaming TTS.';
-      if (!res.headersSent) {
-        const status =
-          typeof (err as { status?: number })?.status === 'number'
-            ? (err as { status: number }).status
-            : 502;
-        res.status(status === 403 || status === 429 ? status : 502).json({
-          error: `Gagal membuat streaming suara TTS: ${msg}`,
+          stream: true,
+          store: false,
         });
-      } else if (!res.writableEnded) {
-        res.write(`${JSON.stringify({ error: msg })}\n`);
-        res.end();
+
+        let sentAnyChunk = false;
+        let headersOpened = false;
+
+        for await (const event of stream) {
+          if (abortController.signal.aborted || res.writableEnded) break;
+          if (event.event_type === 'step.delta' && event.delta?.type === 'audio' && event.delta.data) {
+            if (!headersOpened) {
+              headersOpened = true;
+              res.status(200);
+              res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-cache, no-transform');
+              res.setHeader('X-Accel-Buffering', 'no');
+              res.flushHeaders?.();
+            }
+            sentAnyChunk = true;
+            res.write(`${JSON.stringify({ chunk: event.delta.data })}\n`);
+          }
+        }
+
+        if (abortController.signal.aborted) return;
+
+        if (!sentAnyChunk) {
+          if (!headersOpened) {
+            lastErr = new Error('Audio streaming kosong.');
+            continue;
+          }
+          if (!res.writableEnded) {
+            res.write(`${JSON.stringify({ error: 'Audio streaming kosong.' })}\n`);
+            res.end();
+          }
+          return;
+        }
+
+        if (!res.writableEnded) {
+          res.write(`${JSON.stringify({ done: true })}\n`);
+          res.end();
+        }
+        return;
+      } catch (err: unknown) {
+        if (abortController.signal.aborted) return;
+        lastErr = err;
+
+        if (res.headersSent) {
+          if (isGeminiQuotaError(err)) {
+            ttsModelCooldownUntil.set(model, Date.now() + TTS_QUOTA_COOLDOWN_MS);
+            if (!res.writableEnded) {
+              res.write(
+                `${JSON.stringify({
+                  code: 'QUOTA_EXCEEDED',
+                  retryAfterSec: 60,
+                  error: 'Kuota suara Gemini sedang penuh.',
+                })}\n`
+              );
+              res.end();
+            }
+            return;
+          }
+          const msg = err instanceof Error ? err.message : 'Gagal membuat streaming TTS.';
+          if (!res.writableEnded) {
+            res.write(`${JSON.stringify({ error: msg })}\n`);
+            res.end();
+          }
+          return;
+        }
+
+        if (isGeminiAuthError(err)) {
+          res.status(403).json({
+            error: 'API key tidak valid atau tidak memiliki izin untuk TTS.',
+          });
+          return;
+        }
+        if (isGeminiQuotaError(err)) {
+          sawQuotaErr = true;
+          ttsModelCooldownUntil.set(model, Date.now() + TTS_QUOTA_COOLDOWN_MS);
+          continue;
+        }
+        break;
       }
     }
+
+    if (sawQuotaErr) {
+      const nextRetry = getAvailableTtsModels().retryAfterSec;
+      sendTtsQuotaResponse(res, nextRetry);
+      return;
+    }
+    const msg = lastErr instanceof Error ? lastErr.message : 'Gagal membuat streaming TTS.';
+    res.status(502).json({ error: `Gagal membuat streaming suara TTS: ${msg}` });
   });
 
   // Mount Vite middleware in dev or static build in production
