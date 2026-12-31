@@ -1,7 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 
-const DEFAULT_NATIVE_API_BASE =
-  'https://ais-pre-mrj5chzrl2svtus7sqiezb-1055436330196.asia-southeast1.run.app';
+const DEFAULT_NATIVE_API_BASE = 'https://taktikin.ai.studio';
 const STORAGE_KEY = 'taktikin_api_base_v1';
 export const APK_OTA_SESSION_KEY = 'taktikin_apk_ota_v1';
 export const OTA_ENABLED_KEY = 'taktikin_ota_enabled_v1';
@@ -133,6 +132,14 @@ export function getSuggestedPublicBackendUrl(): string {
     }
   }
 
+  if (
+    DEFAULT_NATIVE_API_BASE &&
+    !isAiStudioPreviewUrl(DEFAULT_NATIVE_API_BASE) &&
+    !isLocalhostOrigin(DEFAULT_NATIVE_API_BASE)
+  ) {
+    return DEFAULT_NATIVE_API_BASE;
+  }
+
   return '';
 }
 
@@ -173,7 +180,7 @@ export function formatServerConnectionError(): string {
   }
   const base = getApiBaseUrl();
   if (isNativeApk() && isAiStudioPreviewUrl(base)) {
-    return 'Server preview AI Studio memblokir akses langsung dari APK. Publish aplikasi terlebih dahulu lalu masukkan URL publiknya di menu Server Backend (APK).';
+    return 'Server preview AI Studio memblokir akses langsung dari APK. Publish aplikasi terlebih dahulu lalu tempel URL publiknya di bawah ini untuk mengaktifkan Live & update OTA.';
   }
-  return 'Tidak dapat menghubungi server. Periksa koneksi Wi-Fi / Data Seluler atau pastikan URL Server Backend aktif.';
+  return 'Tidak dapat menghubungi server. Periksa koneksi Wi-Fi / Data Seluler atau URL publik aplikasi.';
 }

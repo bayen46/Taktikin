@@ -52,7 +52,15 @@ import {
   VoiceGender,
 } from '../types/vtuber';
 import type { IncomingEventInput, TtsVoiceOption } from '../hooks/useTikTokLive';
-import { getApiBaseUrl } from '../utils/api';
+import {
+  getApiBaseUrl,
+  isAiStudioPreviewUrl,
+  isBundledApk,
+  isLocalhostOrigin,
+  isNativeApk,
+  setCustomApiBaseUrl,
+} from '../utils/api';
+import { jumpToLiveOta } from '../utils/autoUpdate';
 
 interface LiveStreamPanelProps {
   liveMode: LiveMode;
@@ -140,8 +148,51 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
   const [showManualInput, setShowManualInput] = useState(false);
   const [showWebhookConfig, setShowWebhookConfig] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [recoveryUrl, setRecoveryUrl] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
 
   const MAX_INSTRUCTION_LEN = 2000;
+  const needsPublicUrlRecovery = isNativeApk() && isAiStudioPreviewUrl(getApiBaseUrl());
+
+  const handleConnectPublicUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = recoveryUrl.trim();
+    if (!raw) return;
+    setRecoveryBusy(true);
+    setRecoveryError('');
+    try {
+      const saved = setCustomApiBaseUrl(raw);
+      if (isAiStudioPreviewUrl(saved) || isLocalhostOrigin(saved)) {
+        setCustomApiBaseUrl('');
+        setRecoveryError(
+          'Gunakan URL publik hasil Publish (bukan URL preview ais-dev/ais-pre).'
+        );
+        return;
+      }
+      const res = await fetch(`${saved}/api/health`, { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setRecoveryError(`Server merespons HTTP ${res.status}. Pastikan URL hasil Publish aktif.`);
+        return;
+      }
+      onReconnectServer?.();
+      if (isBundledApk()) {
+        const jumped = await jumpToLiveOta(saved, { silent: false });
+        if (jumped) return;
+      }
+      onClearAiError();
+      setRecoveryUrl('');
+    } catch (err) {
+      setRecoveryError(
+        err instanceof Error && err.message.startsWith('Format URL')
+          ? err.message
+          : 'Tidak dapat menghubungi URL tersebut. Periksa koneksi internet & URL Publish Anda.'
+      );
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
 
   const handleSelectVoiceGender = (gender: VoiceGender) => {
     const opt = VOICE_GENDER_OPTIONS.find((o) => o.id === gender) || VOICE_GENDER_OPTIONS[0];
@@ -480,6 +531,31 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                   Coba hubungkan lagi
                 </button>
               )}
+              {needsPublicUrlRecovery && tiktokStatus.state === 'error' && (
+                <form onSubmit={handleConnectPublicUrl} className="mt-2 space-y-1.5 border-t border-amber-400/20 pt-2">
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="url"
+                      value={recoveryUrl}
+                      onChange={(e) => setRecoveryUrl(e.target.value)}
+                      placeholder="https://url-publish-anda.run.app"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-white/15 bg-[#0F1115] px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={recoveryBusy || !recoveryUrl.trim()}
+                      className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg bg-[#FF5C77] px-3 text-xs font-semibold text-white hover:bg-[#FF4262] disabled:opacity-60"
+                    >
+                      {recoveryBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Hubungkan'}
+                    </button>
+                  </div>
+                  {recoveryError && <p className="text-[11px] text-rose-200">{recoveryError}</p>}
+                </form>
+              )}
             </div>
           )}
 
@@ -532,6 +608,31 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
           {aiError && (
             <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100">
               <p>{aiError}</p>
+              {needsPublicUrlRecovery && (
+                <form onSubmit={handleConnectPublicUrl} className="mt-2 space-y-1.5 border-t border-amber-400/20 pt-2">
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="url"
+                      value={recoveryUrl}
+                      onChange={(e) => setRecoveryUrl(e.target.value)}
+                      placeholder="https://url-publish-anda.run.app"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-white/15 bg-[#0F1115] px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={recoveryBusy || !recoveryUrl.trim()}
+                      className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg bg-[#FF5C77] px-3 text-xs font-semibold text-white hover:bg-[#FF4262] disabled:opacity-60"
+                    >
+                      {recoveryBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Hubungkan'}
+                    </button>
+                  </div>
+                  {recoveryError && <p className="text-[11px] text-rose-200">{recoveryError}</p>}
+                </form>
+              )}
               <button
                 onClick={onClearAiError}
                 className="mt-1.5 font-semibold text-amber-300 underline"

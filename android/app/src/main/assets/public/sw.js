@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "a24c2c377530366155723960a503137e"
   }, {
     "url": "index.html",
-    "revision": "c6263213d5033478538333c07c6d5a9d"
+    "revision": "74b4627619ee5d27f28c9562636b39dc"
   }, {
     "url": "icon.svg",
     "revision": "39e08f8ba437659290bc31d0523feda4"
@@ -110,10 +110,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/podcast_studio_bg_1798650762740-BXPoqcwi.jpg",
     "revision": null
   }, {
-    "url": "assets/index-_fuBnC4u.css",
+    "url": "assets/index-CHwDj-fL.css",
     "revision": null
   }, {
-    "url": "assets/index-DTNFXHZw.js",
+    "url": "assets/index-BHbnCtZ_.js",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
