@@ -7,6 +7,9 @@ on:
       - main
       - master
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -64,9 +67,29 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload Taktikin Android APK
+      - name: Prepare APK filename
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Taktikin-Android.apk
+
+      - name: Upload Taktikin Android APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: Taktikin-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: Taktikin-Android.apk
           if-no-files-found: error
+
+      - name: Publish permanent GitHub Release download link
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest Taktikin-Android.apk --clobber
+          else
+            gh release create latest Taktikin-Android.apk \
+              --title "Taktikin Android APK" \
+              --notes "Build otomatis aplikasi Android Taktikin (Android 8+, update OTA otomatis)." \
+              --latest
+          fi
+          DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Taktikin-Android.apk"
+          echo "### Link Download APK Publik" >> "$GITHUB_STEP_SUMMARY"
+          echo "$DIRECT_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Link download APK publik: $DIRECT_URL"
