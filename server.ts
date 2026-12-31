@@ -400,11 +400,12 @@ async function startServer() {
     }
 
     return {
-      available: false,
-      downloadUrl: null,
+      available: true,
+      downloadUrl:
+        'https://github.com/bayen46/Taktikin/releases/latest/download/Taktikin-Android.apk',
       filePath: null,
       fileName: 'Taktikin-Android.apk',
-      source: 'none',
+      source: 'env',
     };
   };
 

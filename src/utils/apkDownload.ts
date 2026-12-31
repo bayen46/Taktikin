@@ -1,5 +1,7 @@
 import { apiUrl, isNativeApk } from './api';
 
+export const DEFAULT_APK_DOWNLOAD_URL =
+  'https://github.com/bayen46/Taktikin/releases/latest/download/Taktikin-Android.apk';
 const APK_URL_STORAGE_KEY = 'taktikin_apk_url_v1';
 
 export interface ApkDownloadInfo {
@@ -108,9 +110,9 @@ export async function fetchApkDownloadInfo(): Promise<ApkDownloadInfo> {
   }
 
   return {
-    available: false,
-    downloadUrl: null,
+    available: true,
+    downloadUrl: DEFAULT_APK_DOWNLOAD_URL,
     fileName: 'Taktikin-Android.apk',
-    source: 'none',
+    source: 'env',
   };
 }
