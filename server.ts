@@ -316,10 +316,20 @@ async function startServer() {
   });
 
   // Lightweight health check
-  app.get('/api/health', (_req: Request, res: Response) => {
+  app.get('/api/health', (req: Request, res: Response) => {
+    const protoHeader = req.get('x-forwarded-proto');
+    const proto = (protoHeader ? protoHeader.split(',')[0] : req.protocol || 'https').trim();
+    const host = req.get('host')?.trim();
+    const envPublic = process.env.APP_URL?.trim();
+    const detectedOrigin = host ? `${proto}://${host}` : undefined;
+    const publicUrl =
+      envPublic && !/^https:\/\/ais-(?:dev|pre)-/i.test(envPublic)
+        ? envPublic.replace(/\/+$/, '')
+        : detectedOrigin;
     res.json({
       ok: true,
       aiConfigured: Boolean(getAiClient()),
+      publicUrl,
     });
   });
 

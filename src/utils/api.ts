@@ -16,44 +16,100 @@ export function isAiStudioPreviewUrl(url: string): boolean {
   return /^https:\/\/ais-(?:dev|pre)-[^/]+\.run\.app(?:\/|$)/i.test(url.trim());
 }
 
+export function normalizeServerUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+
+  let candidate = trimmed;
+  if (!/^https?:\/\//i.test(candidate)) {
+    const isLocalHost = /^(?:localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(
+      candidate
+    );
+    candidate = `${isLocalHost ? 'http' : 'https'}://${candidate}`;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error('Format URL server tidak valid. Contoh: https://nama-app.run.app');
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Format URL harus diawali http:// atau https://');
+  }
+
+  return parsed.origin;
+}
+
 export function getCustomApiBaseUrl(): string {
   try {
     const raw = localStorage.getItem(STORAGE_KEY) || '';
-    const trimmed = raw.trim().replace(/\/+$/, '');
-    if (/^https?:\/\/[a-zA-Z0-9.-]+(?::\d+)?(?:\/.*)?$/.test(trimmed)) {
-      return trimmed;
-    }
-    return '';
+    return raw ? normalizeServerUrl(raw) : '';
   } catch {
     return '';
   }
 }
 
 export function setCustomApiBaseUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim().replace(/\/+$/, '');
-  try {
-    if (!trimmed) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    try {
       localStorage.removeItem(STORAGE_KEY);
-      return '';
+    } catch {
+      // ignore
     }
-    if (!/^https?:\/\/[a-zA-Z0-9.-]+(?::\d+)?(?:\/.*)?$/.test(trimmed)) {
-      throw new Error('Format URL harus diawali http:// atau https://');
-    }
-    localStorage.setItem(STORAGE_KEY, trimmed);
-    return trimmed;
-  } catch (err) {
-    if (err instanceof Error && err.message.startsWith('Format URL')) {
-      throw err;
-    }
-    return trimmed;
+    return '';
   }
+
+  const normalized = normalizeServerUrl(trimmed);
+  try {
+    localStorage.setItem(STORAGE_KEY, normalized);
+  } catch {
+    // ignore quota errors
+  }
+  return normalized;
+}
+
+export function getSuggestedPublicBackendUrl(): string {
+  const custom = getCustomApiBaseUrl();
+  if (custom) return custom;
+
+  const envUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
+  if (envUrl) {
+    try {
+      const normalized = normalizeServerUrl(envUrl);
+      if (!isAiStudioPreviewUrl(normalized)) return normalized;
+    } catch {
+      // ignore invalid env URL
+    }
+  }
+
+  if (typeof window !== 'undefined' && !isNativeApk()) {
+    const origin = window.location.origin;
+    if (
+      /^https?:\/\//i.test(origin) &&
+      !isAiStudioPreviewUrl(origin) &&
+      !/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)
+    ) {
+      return origin;
+    }
+  }
+
+  return '';
 }
 
 export function getApiBaseUrl(): string {
   const custom = getCustomApiBaseUrl();
   if (custom) return custom;
-  const envUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
-  if (envUrl) return envUrl;
+  const envUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
+  if (envUrl) {
+    try {
+      return normalizeServerUrl(envUrl);
+    } catch {
+      // ignore invalid env URL
+    }
+  }
   if (isNativeApk()) {
     return DEFAULT_NATIVE_API_BASE;
   }

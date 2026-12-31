@@ -56,6 +56,7 @@ import type { IncomingEventInput, TtsVoiceOption } from '../hooks/useTikTokLive'
 import {
   getApiBaseUrl,
   getCustomApiBaseUrl,
+  getSuggestedPublicBackendUrl,
   isAiStudioPreviewUrl,
   isNativeApk,
   setCustomApiBaseUrl,
@@ -149,21 +150,29 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
   const [showServerConfig, setShowServerConfig] = useState(
     () => isNativeApk() && isAiStudioPreviewUrl(getApiBaseUrl())
   );
-  const [serverUrlInput, setServerUrlInput] = useState(
-    () => getCustomApiBaseUrl() || getApiBaseUrl()
-  );
+  const [serverUrlInput, setServerUrlInput] = useState(() => {
+    const suggested = getSuggestedPublicBackendUrl();
+    if (suggested) return suggested;
+    const base = getApiBaseUrl();
+    if (base && !isAiStudioPreviewUrl(base)) return base;
+    if (typeof window !== 'undefined' && !isNativeApk()) {
+      return window.location.origin;
+    }
+    return base;
+  });
   const [serverCheckStatus, setServerCheckStatus] = useState<{
     kind: 'idle' | 'checking' | 'ok' | 'error';
     message: string;
   }>({ kind: 'idle', message: '' });
   const [copiedKey, setCopiedKey] = useState(false);
+  const [copiedServerUrl, setCopiedServerUrl] = useState(false);
 
   const MAX_INSTRUCTION_LEN = 2000;
 
-  const handleSaveAndTestServer = async (e?: React.FormEvent) => {
-    e?.preventDefault();
+  const testAndSaveServerUrl = async (rawUrl: string) => {
     try {
-      const saved = setCustomApiBaseUrl(serverUrlInput);
+      const saved = setCustomApiBaseUrl(rawUrl);
+      if (saved) setServerUrlInput(saved);
       const target = saved || getApiBaseUrl();
       setServerCheckStatus({ kind: 'checking', message: 'Memeriksa koneksi server...' });
       onReconnectServer?.();
@@ -171,6 +180,15 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
       const res = await fetch(healthUrl, { cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.ok) {
+        if (
+          !saved &&
+          typeof data.publicUrl === 'string' &&
+          data.publicUrl &&
+          !isAiStudioPreviewUrl(data.publicUrl)
+        ) {
+          const autoSaved = setCustomApiBaseUrl(data.publicUrl);
+          if (autoSaved) setServerUrlInput(autoSaved);
+        }
         setServerCheckStatus({
           kind: 'ok',
           message: 'Terhubung ke server. Koneksi Wi-Fi & Data Seluler siap dipakai.',
@@ -182,7 +200,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
         });
       }
     } catch (err) {
-      const target = serverUrlInput.trim() || getApiBaseUrl();
+      const target = rawUrl.trim() || getApiBaseUrl();
       if (err instanceof Error && err.message.startsWith('Format URL')) {
         setServerCheckStatus({ kind: 'error', message: err.message });
       } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -203,6 +221,42 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
             'Tidak dapat menghubungi server. Periksa URL server dan izin Wi-Fi / Data Seluler.',
         });
       }
+    }
+  };
+
+  const handleSaveAndTestServer = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    await testAndSaveServerUrl(serverUrlInput);
+  };
+
+  const handleAutoFillServer = async () => {
+    const suggested = getSuggestedPublicBackendUrl();
+    if (suggested && !isAiStudioPreviewUrl(suggested)) {
+      setServerUrlInput(suggested);
+      await testAndSaveServerUrl(suggested);
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+      try {
+        const clip = (await navigator.clipboard.readText()).trim();
+        if (clip && /(?:https?:\/\/|\.run\.app|:\d{2,5})/i.test(clip)) {
+          setServerUrlInput(clip);
+          await testAndSaveServerUrl(clip);
+          return;
+        }
+      } catch {
+        // ignore clipboard permission denial
+      }
+    }
+
+    const fallbackOrigin =
+      !isNativeApk() && typeof window !== 'undefined'
+        ? window.location.origin
+        : getApiBaseUrl();
+    if (fallbackOrigin) {
+      setServerUrlInput(fallbackOrigin);
+      await testAndSaveServerUrl(fallbackOrigin);
     }
   };
 
@@ -1458,16 +1512,42 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
               Untuk koneksi TikTok Live &amp; AI di APK lewat Wi-Fi atau Data Seluler, gunakan
               URL publik hasil <strong>Publish</strong> aplikasi atau server Taktikin Anda sendiri.
             </p>
-            <input
-              type="url"
-              value={serverUrlInput}
-              onChange={(e) => setServerUrlInput(e.target.value)}
-              placeholder="https://url-publish-anda.run.app"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-[#0F1115] px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
-            />
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                inputMode="url"
+                value={serverUrlInput}
+                onChange={(e) => setServerUrlInput(e.target.value)}
+                placeholder="https://url-publish-anda.run.app"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0F1115] px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const val = serverUrlInput.trim();
+                  if (!val) return;
+                  navigator.clipboard
+                    ?.writeText(val)
+                    .then(() => {
+                      setCopiedServerUrl(true);
+                      window.setTimeout(() => setCopiedServerUrl(false), 1800);
+                    })
+                    .catch(() => {});
+                }}
+                title="Salin URL server"
+                aria-label="Salin URL server"
+                className="flex min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0F1115] text-[#C8CDD8] hover:border-white/25 hover:text-white"
+              >
+                {copiedServerUrl ? (
+                  <Check className="h-4 w-4 text-emerald-400" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+              </button>
+            </div>
             {serverCheckStatus.kind !== 'idle' && (
               <p
                 className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
@@ -1494,9 +1574,22 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
               </button>
               <button
                 type="button"
+                onClick={handleAutoFillServer}
+                disabled={serverCheckStatus.kind === 'checking'}
+                className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
+              >
+                Isi Otomatis
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setCustomApiBaseUrl('');
-                  setServerUrlInput(getApiBaseUrl());
+                  const fallback =
+                    getSuggestedPublicBackendUrl() ||
+                    (!isNativeApk() && typeof window !== 'undefined'
+                      ? window.location.origin
+                      : getApiBaseUrl());
+                  setServerUrlInput(fallback);
                   setServerCheckStatus({ kind: 'idle', message: '' });
                   onReconnectServer?.();
                 }}
