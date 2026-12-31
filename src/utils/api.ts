@@ -77,7 +77,13 @@ export function normalizeServerUrl(rawUrl: string): string {
 export function getCustomApiBaseUrl(): string {
   try {
     const raw = localStorage.getItem(STORAGE_KEY) || '';
-    return raw ? normalizeServerUrl(raw) : '';
+    if (!raw) return '';
+    const normalized = normalizeServerUrl(raw);
+    if (isAiStudioPreviewUrl(normalized) || isLocalhostOrigin(normalized)) {
+      localStorage.removeItem(STORAGE_KEY);
+      return '';
+    }
+    return normalized;
   } catch {
     return '';
   }
@@ -157,7 +163,10 @@ export function getApiBaseUrl(): string {
   const envUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
   if (envUrl) {
     try {
-      return normalizeServerUrl(envUrl);
+      const normalized = normalizeServerUrl(envUrl);
+      if (!isAiStudioPreviewUrl(normalized) && !isLocalhostOrigin(normalized)) {
+        return normalized;
+      }
     } catch {
       // ignore invalid env URL
     }
