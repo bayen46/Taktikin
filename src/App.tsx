@@ -22,11 +22,7 @@ import { ExternalCameraReceiver } from './components/ExternalCameraReceiver';
 import { LiveStreamPanel } from './components/LiveStreamPanel';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { apiUrl } from './utils/api';
-import {
-  applyPendingUpdateNow,
-  setAppRecordingBusy,
-  useAutoUpdateState,
-} from './utils/autoUpdate';
+import { setAppRecordingBusy } from './utils/autoUpdate';
 import {
   AVATAR_PRESETS,
   DEFAULT_LIVE_PERSONA,
@@ -204,7 +200,6 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
 
   const tracker = useFaceTracker(trackingSettings);
   const recorder = useAvatarRecorder(canvasRef);
-  const updateState = useAutoUpdateState();
   const live = useTikTokLive({
     liveMode,
     persona,
@@ -660,20 +655,6 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             </button>
           </div>
         </header>
-      )}
-
-      {/* Deferred update banner (shown only if update arrived during active recording) */}
-      {!isFullscreen && updateState.phase === 'update_ready' && (
-        <div className="z-20 flex items-center justify-between gap-3 border-b border-emerald-400/25 bg-emerald-500/12 px-4 py-2 text-xs text-emerald-100">
-          <span className="truncate">{updateState.message}</span>
-          <button
-            type="button"
-            onClick={() => void applyPendingUpdateNow()}
-            className="shrink-0 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-400"
-          >
-            Perbarui Sekarang
-          </button>
-        </div>
       )}
 
       {/* Inline error toast banner if camera fails while sheet is closed */}

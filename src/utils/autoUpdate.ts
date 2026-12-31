@@ -41,6 +41,7 @@ let swRegistration: ServiceWorkerRegistration | undefined;
 let updateSWFn: ((reloadPage?: boolean) => Promise<void>) | undefined;
 let lastAutoCheckAt = 0;
 let reloadingNow = false;
+let pendingDeferredReload = false;
 
 let currentState: AutoUpdateState = {
   phase: 'idle',
@@ -101,6 +102,10 @@ export function setAppRecordingBusy(busy: boolean): void {
       sessionStorage.setItem(BUSY_RECORDING_KEY, '1');
     } else {
       sessionStorage.removeItem(BUSY_RECORDING_KEY);
+      if (pendingDeferredReload && !reloadingNow) {
+        pendingDeferredReload = false;
+        void applyPendingUpdateNow();
+      }
     }
   } catch {
     // ignore
@@ -345,6 +350,7 @@ export async function checkForUpdatesNow(
         if (!isAppRecordingBusy()) {
           await applyPendingUpdateNow();
         } else {
+          pendingDeferredReload = true;
           refreshRuntimeFlags({
             phase: 'update_ready',
             message: 'Pembaruan baru siap diterapkan setelah selesai merekam.',
@@ -384,7 +390,16 @@ export async function checkForUpdatesNow(
       // ignore
     }
 
-    if (!alreadyReloadedForThis && !isAppRecordingBusy()) {
+    if (!alreadyReloadedForThis) {
+      if (isAppRecordingBusy()) {
+        pendingDeferredReload = true;
+        refreshRuntimeFlags({
+          phase: 'update_ready',
+          latestServerVersion: serverVer,
+          message: 'Versi terbaru tersedia di server.',
+        });
+        return;
+      }
       try {
         sessionStorage.setItem(RELOADED_VERSION_SESSION_KEY, serverVer);
       } catch {
@@ -474,6 +489,7 @@ export function initAutoUpdate(): void {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || reloadingNow) return;
       if (isAppRecordingBusy()) {
+        pendingDeferredReload = true;
         refreshRuntimeFlags({
           phase: 'update_ready',
           message: 'Pembaruan siap diterapkan setelah selesai merekam.',
@@ -497,6 +513,7 @@ export function initAutoUpdate(): void {
       },
       onNeedRefresh() {
         if (isAppRecordingBusy()) {
+          pendingDeferredReload = true;
           refreshRuntimeFlags({
             phase: 'update_ready',
             message: 'Versi baru siap diterapkan setelah rekaman selesai.',
