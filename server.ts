@@ -355,6 +355,91 @@ async function startServer() {
     });
   });
 
+  // Android APK distribution info & download route
+  const resolveApkSource = (): {
+    available: boolean;
+    downloadUrl: string | null;
+    filePath: string | null;
+    fileName: string;
+    sizeBytes?: number;
+    source: 'env' | 'local' | 'none';
+  } => {
+    const envUrl = (process.env.APK_DOWNLOAD_URL || '').trim();
+    if (envUrl && /^https?:\/\//i.test(envUrl)) {
+      return {
+        available: true,
+        downloadUrl: envUrl,
+        filePath: null,
+        fileName: 'Taktikin-Android.apk',
+        source: 'env',
+      };
+    }
+
+    const candidates = [
+      path.join(process.cwd(), 'public', 'taktikin.apk'),
+      path.join(process.cwd(), 'public', 'downloads', 'taktikin.apk'),
+      path.join(process.cwd(), 'dist', 'taktikin.apk'),
+      path.join(process.cwd(), 'dist', 'downloads', 'taktikin.apk'),
+    ];
+    for (const candidate of candidates) {
+      try {
+        const stat = fs.statSync(candidate);
+        if (stat.isFile() && stat.size > 0) {
+          return {
+            available: true,
+            downloadUrl: '/api/apk/download',
+            filePath: candidate,
+            fileName: 'Taktikin-Android.apk',
+            sizeBytes: stat.size,
+            source: 'local',
+          };
+        }
+      } catch {
+        // file absent, continue checking
+      }
+    }
+
+    return {
+      available: false,
+      downloadUrl: null,
+      filePath: null,
+      fileName: 'Taktikin-Android.apk',
+      source: 'none',
+    };
+  };
+
+  app.get('/api/apk/info', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const info = resolveApkSource();
+    res.json({
+      available: info.available,
+      downloadUrl: info.downloadUrl,
+      fileName: info.fileName,
+      sizeBytes: info.sizeBytes,
+      source: info.source,
+    });
+  });
+
+  app.get('/api/apk/download', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const info = resolveApkSource();
+    if (!info.available) {
+      res.status(404).json({ error: 'File APK belum tersedia di server.' });
+      return;
+    }
+    if (info.source === 'env' && info.downloadUrl) {
+      res.redirect(302, info.downloadUrl);
+      return;
+    }
+    if (info.filePath) {
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Disposition', `attachment; filename="${info.fileName}"`);
+      res.sendFile(info.filePath);
+      return;
+    }
+    res.status(404).json({ error: 'File APK tidak ditemukan.' });
+  });
+
   // SSE endpoint: client subscribes to incoming live events for its roomKey
   app.get('/api/tiktok-live/stream', (req: Request, res: Response) => {
     const roomKey = cleanRoomKey(req.query.roomKey);

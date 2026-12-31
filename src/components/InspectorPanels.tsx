@@ -29,6 +29,7 @@ import {
   Lock,
   Pencil,
   Save,
+  Smartphone,
 } from 'lucide-react';
 import {
   ACCENT_SWATCHES,
@@ -829,6 +830,7 @@ interface BackgroundPanelProps {
   isExtCamBroadcasting: boolean;
   extCamReceivers: number;
   onOpenExtCam: () => void;
+  onOpenDownloadApk?: () => void;
   onChange: (patch: Partial<BackgroundConfig>) => void;
   onSaveBackground?: () => void;
   onSetCustomBgImage: (dataUrl: string | null) => boolean;
@@ -856,6 +858,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
   isExtCamBroadcasting,
   extCamReceivers,
   onOpenExtCam,
+  onOpenDownloadApk,
   onChange,
   onSaveBackground,
   onSetCustomBgImage,
@@ -1924,6 +1927,16 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
       {/* Aplikasi Perangkat */}
       <section className="space-y-2">
         <h3 className="text-xs font-semibold text-[#C8CDD8]">Aplikasi Perangkat</h3>
+        {onOpenDownloadApk && (
+          <button
+            type="button"
+            onClick={onOpenDownloadApk}
+            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[#FF5C77]/45 bg-[#FF5C77]/12 px-3 text-xs font-semibold text-white transition-colors hover:bg-[#FF5C77]/20 active:scale-[0.99]"
+          >
+            <Smartphone className="h-3.5 w-3.5 text-[#FF5C77]" />
+            <span>Download APK Android</span>
+          </button>
+        )}
         <PWAInstallButton variant="panel" />
         <p className="text-[10px] leading-relaxed text-[#6C7280]">
           Semua pengaturan avatar, latar, aksesoris, dan pelacakan tersimpan otomatis di perangkat

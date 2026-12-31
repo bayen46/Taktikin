@@ -4,11 +4,13 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   Globe,
   Link2,
   Loader2,
   RefreshCw,
   Settings,
+  Smartphone,
   X,
 } from 'lucide-react';
 import {
@@ -32,6 +34,7 @@ interface SettingsModalProps {
   roomKey: string;
   onRegenerateRoomKey: () => void;
   onReconnectServer?: () => void;
+  onOpenDownloadApk?: () => void;
   onClose: () => void;
 }
 
@@ -39,6 +42,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   roomKey,
   onRegenerateRoomKey,
   onReconnectServer,
+  onOpenDownloadApk,
   onClose,
 }) => {
   const [showWebhookConfig, setShowWebhookConfig] = useState(false);
@@ -499,6 +503,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* 3. Download APK Android (khusus pengunjung browser) */}
+          {onOpenDownloadApk && (
+            <button
+              type="button"
+              onClick={onOpenDownloadApk}
+              className="flex min-h-[46px] w-full items-center justify-between rounded-xl border border-[#FF5C77]/40 bg-[#FF5C77]/12 px-3.5 text-left text-xs font-semibold text-white transition-colors hover:bg-[#FF5C77]/20"
+            >
+              <span className="flex items-center gap-2">
+                <Smartphone className="h-3.5 w-3.5 text-[#FF5C77]" />
+                <span>Download APK Android</span>
+              </span>
+              <Download className="h-3.5 w-3.5 text-[#FF8FA3]" />
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "a24c2c377530366155723960a503137e"
   }, {
     "url": "index.html",
-    "revision": "7874cdda7443f2362fc8dfc3f19236fa"
+    "revision": "6f9767da65eede355756ef662f5ace1a"
   }, {
     "url": "icon.svg",
     "revision": "39e08f8ba437659290bc31d0523feda4"
@@ -110,10 +110,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/podcast_studio_bg_1798650762740-BXPoqcwi.jpg",
     "revision": null
   }, {
-    "url": "assets/index-mB50I4sZ.css",
+    "url": "assets/index-DDQ4nx1T.css",
     "revision": null
   }, {
-    "url": "assets/index-D66MGTdj.js",
+    "url": "assets/index-D3NZZ1pU.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_2027-01-01-02-54-09-066_com.android.chrome-edit_eb37c8a4.jpg",

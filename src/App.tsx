@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   CameraOff,
+  Download,
   Image as ImageIcon,
   PictureInPicture2,
   Radio,
@@ -24,7 +25,8 @@ import { ExternalCameraReceiver } from './components/ExternalCameraReceiver';
 import { LiveStreamPanel } from './components/LiveStreamPanel';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { SettingsModal } from './components/SettingsModal';
-import { apiUrl } from './utils/api';
+import { DownloadApkModal } from './components/DownloadApkModal';
+import { apiUrl, isNativeApk } from './utils/api';
 import { setAppRecordingBusy } from './utils/autoUpdate';
 import {
   AVATAR_PRESETS,
@@ -218,6 +220,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showExtCamModal, setShowExtCamModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showDownloadApkModal, setShowDownloadApkModal] = useState(false);
+  const showBrowserApkMenu = !isNativeApk();
   const [showExpressionMenu, setShowExpressionMenu] = useState(false);
   const expressionMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -741,6 +745,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           isExtCamBroadcasting={isExtCamBroadcasting}
           extCamReceivers={extCamReceivers}
           onOpenExtCam={() => setShowExtCamModal(true)}
+          onOpenDownloadApk={showBrowserApkMenu ? () => setShowDownloadApkModal(true) : undefined}
           onChange={handleUpdateBackground}
           onSaveBackground={flushPresetsToStorage}
           onSetCustomBgImage={handleSetCustomBgImage}
@@ -864,8 +869,21 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             </button>
           </nav>
 
-          {/* Zone 3: Primary camera action */}
+          {/* Zone 3: Browser APK download & Primary camera action */}
           <div className="flex items-center gap-2 shrink-0">
+            {showBrowserApkMenu && (
+              <button
+                type="button"
+                onClick={() => setShowDownloadApkModal(true)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/8 px-2.5 text-xs font-semibold text-[#F4F5F7] transition-colors hover:border-[#FF5C77]/60 hover:bg-[#FF5C77]/15 hover:text-white whitespace-nowrap shrink-0 active:scale-[0.98] sm:px-3"
+                title="Download Aplikasi Android (APK)"
+                aria-label="Download APK Android"
+              >
+                <Download className="h-3.5 w-3.5 text-[#FF5C77]" />
+                <span className="sm:hidden">APK</span>
+                <span className="hidden sm:inline">Download APK</span>
+              </button>
+            )}
             <div className="hidden sm:block">
               <PWAInstallButton variant="compact" />
             </div>
@@ -1189,8 +1207,21 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           roomKey={persona.roomKey}
           onRegenerateRoomKey={() => handleUpdatePersona({ roomKey: generateRoomKey() })}
           onReconnectServer={live.reconnectServer}
+          onOpenDownloadApk={
+            showBrowserApkMenu
+              ? () => {
+                  setShowSettingsModal(false);
+                  setShowDownloadApkModal(true);
+                }
+              : undefined
+          }
           onClose={() => setShowSettingsModal(false)}
         />
+      )}
+
+      {/* Download APK Modal (Browser visitors only) */}
+      {!isFullscreen && showBrowserApkMenu && showDownloadApkModal && (
+        <DownloadApkModal onClose={() => setShowDownloadApkModal(false)} />
       )}
     </div>
   );
