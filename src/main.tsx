@@ -1,6 +1,7 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import {ErrorBoundary, clearKiroVTCacheAndReload} from './components/ErrorBoundary.tsx';
+import {initAutoUpdate} from './utils/autoUpdate.ts';
 import './index.css';
 
 declare global {
@@ -10,6 +11,7 @@ declare global {
 }
 
 if (typeof window !== 'undefined') {
+  initAutoUpdate();
   window.addEventListener('vite:preloadError', (event) => {
     event.preventDefault();
     void clearKiroVTCacheAndReload(false);

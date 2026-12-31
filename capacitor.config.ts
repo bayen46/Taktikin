@@ -7,10 +7,11 @@ const config: CapacitorConfig = {
   backgroundColor: '#0F1115',
   server: {
     androidScheme: 'https',
-    cleartext: false,
+    cleartext: true,
+    allowNavigation: ['*'],
   },
   android: {
-    allowMixedContent: false,
+    allowMixedContent: true,
     captureInput: true,
     webContentsDebuggingEnabled: false,
   },

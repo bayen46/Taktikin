@@ -3,8 +3,10 @@ import { Capacitor } from '@capacitor/core';
 const DEFAULT_NATIVE_API_BASE =
   'https://ais-pre-mrj5chzrl2svtus7sqiezb-1055436330196.asia-southeast1.run.app';
 const STORAGE_KEY = 'taktikin_api_base_v1';
+export const APK_OTA_SESSION_KEY = 'taktikin_apk_ota_v1';
+export const OTA_ENABLED_KEY = 'taktikin_ota_enabled_v1';
 
-export function isNativeApk(): boolean {
+export function isBundledApk(): boolean {
   try {
     return Capacitor.isNativePlatform();
   } catch {
@@ -12,8 +14,43 @@ export function isNativeApk(): boolean {
   }
 }
 
+export function isApkLiveOtaActive(): boolean {
+  if (typeof window === 'undefined' || isBundledApk()) return false;
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('apk_ota') === '1') return true;
+    return sessionStorage.getItem(APK_OTA_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function isNativeApk(): boolean {
+  return isBundledApk() || isApkLiveOtaActive();
+}
+
+export function isLiveOtaEnabled(): boolean {
+  try {
+    return localStorage.getItem(OTA_ENABLED_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setLiveOtaEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(OTA_ENABLED_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function isAiStudioPreviewUrl(url: string): boolean {
   return /^https:\/\/ais-(?:dev|pre)-[^/]+\.run\.app(?:\/|$)/i.test(url.trim());
+}
+
+export function isLocalhostOrigin(url: string): boolean {
+  return /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(url.trim());
 }
 
 export function normalizeServerUrl(rawUrl: string): string {
@@ -73,30 +110,42 @@ export function setCustomApiBaseUrl(rawUrl: string): string {
 
 export function getSuggestedPublicBackendUrl(): string {
   const custom = getCustomApiBaseUrl();
-  if (custom) return custom;
+  if (custom && !isAiStudioPreviewUrl(custom) && !isLocalhostOrigin(custom)) {
+    return custom;
+  }
 
   const envUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
   if (envUrl) {
     try {
       const normalized = normalizeServerUrl(envUrl);
-      if (!isAiStudioPreviewUrl(normalized)) return normalized;
+      if (!isAiStudioPreviewUrl(normalized) && !isLocalhostOrigin(normalized)) {
+        return normalized;
+      }
     } catch {
       // ignore invalid env URL
     }
   }
 
-  if (typeof window !== 'undefined' && !isNativeApk()) {
+  if (typeof window !== 'undefined') {
     const origin = window.location.origin;
     if (
       /^https?:\/\//i.test(origin) &&
       !isAiStudioPreviewUrl(origin) &&
-      !/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin)
+      !isLocalhostOrigin(origin)
     ) {
       return origin;
     }
   }
 
   return '';
+}
+
+export function getOtaTargetUrl(): string {
+  const suggested = getSuggestedPublicBackendUrl();
+  if (!suggested || isAiStudioPreviewUrl(suggested) || isLocalhostOrigin(suggested)) {
+    return '';
+  }
+  return suggested;
 }
 
 export function getApiBaseUrl(): string {
@@ -110,7 +159,7 @@ export function getApiBaseUrl(): string {
       // ignore invalid env URL
     }
   }
-  if (isNativeApk()) {
+  if (isBundledApk()) {
     return DEFAULT_NATIVE_API_BASE;
   }
   return '';

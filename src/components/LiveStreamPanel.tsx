@@ -55,12 +55,20 @@ import {
 import type { IncomingEventInput, TtsVoiceOption } from '../hooks/useTikTokLive';
 import {
   getApiBaseUrl,
-  getCustomApiBaseUrl,
   getSuggestedPublicBackendUrl,
   isAiStudioPreviewUrl,
+  isLocalhostOrigin,
   isNativeApk,
   setCustomApiBaseUrl,
 } from '../utils/api';
+import {
+  applyPendingUpdateNow,
+  checkForUpdatesNow,
+  jumpToLiveOta,
+  switchToOfflineApkBundle,
+  toggleLiveOtaMode,
+  useAutoUpdateState,
+} from '../utils/autoUpdate';
 
 interface LiveStreamPanelProps {
   liveMode: LiveMode;
@@ -164,6 +172,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
     kind: 'idle' | 'checking' | 'ok' | 'error';
     message: string;
   }>({ kind: 'idle', message: '' });
+  const updateState = useAutoUpdateState();
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedServerUrl, setCopiedServerUrl] = useState(false);
 
@@ -180,6 +189,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
       const res = await fetch(healthUrl, { cache: 'no-store' });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.ok) {
+        let resolvedUrl = saved || target;
         if (
           !saved &&
           typeof data.publicUrl === 'string' &&
@@ -187,7 +197,24 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
           !isAiStudioPreviewUrl(data.publicUrl)
         ) {
           const autoSaved = setCustomApiBaseUrl(data.publicUrl);
-          if (autoSaved) setServerUrlInput(autoSaved);
+          if (autoSaved) {
+            setServerUrlInput(autoSaved);
+            resolvedUrl = autoSaved;
+          }
+        }
+        if (
+          updateState.isBundledApk &&
+          updateState.otaEnabled &&
+          resolvedUrl &&
+          !isAiStudioPreviewUrl(resolvedUrl) &&
+          !isLocalhostOrigin(resolvedUrl)
+        ) {
+          setServerCheckStatus({
+            kind: 'ok',
+            message: 'Terhubung! Membuka versi terbaru tanpa install ulang...',
+          });
+          void jumpToLiveOta(resolvedUrl, { silent: false });
+          return;
         }
         setServerCheckStatus({
           kind: 'ok',
@@ -1495,110 +1522,198 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
         >
           <span className="flex items-center gap-2">
             <Globe className="h-3.5 w-3.5 text-[#FF5C77]" />
-            <span>Server Backend (APK &amp; Jaringan)</span>
+            <span>Server &amp; Update Otomatis</span>
           </span>
-          {showServerConfig ? (
-            <ChevronUp className="h-4 w-4 text-[#9AA0AD]" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-[#9AA0AD]" />
-          )}
+          <span className="flex items-center gap-2">
+            {updateState.isApkLiveOta && (
+              <span className="text-[11px] font-medium text-emerald-300">Live OTA</span>
+            )}
+            {showServerConfig ? (
+              <ChevronUp className="h-4 w-4 text-[#9AA0AD]" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-[#9AA0AD]" />
+            )}
+          </span>
         </button>
         {showServerConfig && (
-          <form
-            onSubmit={handleSaveAndTestServer}
-            className="space-y-3 border-t border-white/8 px-3.5 py-3 text-xs"
-          >
-            <p className="leading-relaxed text-[#9AA0AD]">
-              Untuk koneksi TikTok Live &amp; AI di APK lewat Wi-Fi atau Data Seluler, gunakan
-              URL publik hasil <strong>Publish</strong> aplikasi atau server Taktikin Anda sendiri.
-            </p>
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                inputMode="url"
-                value={serverUrlInput}
-                onChange={(e) => setServerUrlInput(e.target.value)}
-                placeholder="https://url-publish-anda.run.app"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0F1115] px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const val = serverUrlInput.trim();
-                  if (!val) return;
-                  navigator.clipboard
-                    ?.writeText(val)
-                    .then(() => {
-                      setCopiedServerUrl(true);
-                      window.setTimeout(() => setCopiedServerUrl(false), 1800);
-                    })
-                    .catch(() => {});
-                }}
-                title="Salin URL server"
-                aria-label="Salin URL server"
-                className="flex min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0F1115] text-[#C8CDD8] hover:border-white/25 hover:text-white"
-              >
-                {copiedServerUrl ? (
-                  <Check className="h-4 w-4 text-emerald-400" />
-                ) : (
-                  <Copy className="h-4 w-4" />
-                )}
-              </button>
-            </div>
-            {serverCheckStatus.kind !== 'idle' && (
-              <p
-                className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
-                  serverCheckStatus.kind === 'ok'
-                    ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
-                    : serverCheckStatus.kind === 'checking'
-                      ? 'border-white/10 bg-[#0F1115] text-[#C8CDD8]'
-                      : 'border-amber-400/25 bg-amber-500/10 text-amber-100'
-                }`}
-              >
-                {serverCheckStatus.message}
+          <div className="space-y-3 border-t border-white/8 px-3.5 py-3 text-xs">
+            <form onSubmit={handleSaveAndTestServer} className="space-y-3">
+              <p className="leading-relaxed text-[#9AA0AD]">
+                Untuk koneksi TikTok Live, AI, dan pembaruan otomatis tanpa install ulang di APK,
+                gunakan URL publik hasil <strong>Publish</strong> aplikasi atau server Taktikin Anda.
               </p>
-            )}
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={serverCheckStatus.kind === 'checking'}
-                className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FF5C77] px-3 text-xs font-semibold text-white hover:bg-[#FF4262] disabled:opacity-60"
-              >
-                {serverCheckStatus.kind === 'checking' && (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  inputMode="url"
+                  value={serverUrlInput}
+                  onChange={(e) => setServerUrlInput(e.target.value)}
+                  placeholder="https://url-publish-anda.run.app"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0F1115] px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = serverUrlInput.trim();
+                    if (!val) return;
+                    navigator.clipboard
+                      ?.writeText(val)
+                      .then(() => {
+                        setCopiedServerUrl(true);
+                        window.setTimeout(() => setCopiedServerUrl(false), 1800);
+                      })
+                      .catch(() => {});
+                  }}
+                  title="Salin URL server"
+                  aria-label="Salin URL server"
+                  className="flex min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0F1115] text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                >
+                  {copiedServerUrl ? (
+                    <Check className="h-4 w-4 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              {serverCheckStatus.kind !== 'idle' && (
+                <p
+                  className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
+                    serverCheckStatus.kind === 'ok'
+                      ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
+                      : serverCheckStatus.kind === 'checking'
+                        ? 'border-white/10 bg-[#0F1115] text-[#C8CDD8]'
+                        : 'border-amber-400/25 bg-amber-500/10 text-amber-100'
+                  }`}
+                >
+                  {serverCheckStatus.message}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={serverCheckStatus.kind === 'checking'}
+                  className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FF5C77] px-3 text-xs font-semibold text-white hover:bg-[#FF4262] disabled:opacity-60"
+                >
+                  {serverCheckStatus.kind === 'checking' && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  <span>Simpan &amp; Tes</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAutoFillServer}
+                  disabled={serverCheckStatus.kind === 'checking'}
+                  className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
+                >
+                  Isi Otomatis
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomApiBaseUrl('');
+                    const fallback =
+                      getSuggestedPublicBackendUrl() ||
+                      (!isNativeApk() && typeof window !== 'undefined'
+                        ? window.location.origin
+                        : getApiBaseUrl());
+                    setServerUrlInput(fallback);
+                    setServerCheckStatus({ kind: 'idle', message: '' });
+                    onReconnectServer?.();
+                  }}
+                  className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                >
+                  Reset
+                </button>
+              </div>
+            </form>
+
+            {/* Automatic Updates without Reinstall */}
+            <div className="space-y-2.5 border-t border-white/8 pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#F4F5F7]">
+                    Update Otomatis Tanpa Install Ulang
+                  </p>
+                  <p className="text-[11px] leading-snug text-[#9AA0AD]">
+                    {updateState.isApkLiveOta
+                      ? 'Aktif · APK memuat versi terbaru langsung dari server.'
+                      : updateState.isBundledApk
+                        ? 'Otomatis sinkron ke versi terbaru saat ada internet.'
+                        : 'Otomatis memperbarui aplikasi PWA di latar belakang.'}
+                  </p>
+                </div>
+                {(updateState.isBundledApk || updateState.isApkLiveOta) && (
+                  <button
+                    type="button"
+                    onClick={() => void toggleLiveOtaMode(!updateState.otaEnabled)}
+                    className={`min-h-[36px] shrink-0 rounded-lg border px-3 text-[11px] font-semibold transition-colors ${
+                      updateState.otaEnabled
+                        ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                        : 'border-white/12 bg-[#0F1115] text-[#9AA0AD]'
+                    }`}
+                  >
+                    {updateState.otaEnabled ? 'Aktif' : 'Mati'}
+                  </button>
                 )}
-                <span>Simpan &amp; Tes</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleAutoFillServer}
-                disabled={serverCheckStatus.kind === 'checking'}
-                className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
-              >
-                Isi Otomatis
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCustomApiBaseUrl('');
-                  const fallback =
-                    getSuggestedPublicBackendUrl() ||
-                    (!isNativeApk() && typeof window !== 'undefined'
-                      ? window.location.origin
-                      : getApiBaseUrl());
-                  setServerUrlInput(fallback);
-                  setServerCheckStatus({ kind: 'idle', message: '' });
-                  onReconnectServer?.();
-                }}
-                className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
-              >
-                Reset
-              </button>
+              </div>
+
+              {updateState.message && (
+                <p
+                  className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
+                    updateState.phase === 'up_to_date' || updateState.phase === 'updating'
+                      ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
+                      : updateState.phase === 'error'
+                        ? 'border-amber-400/25 bg-amber-500/10 text-amber-100'
+                        : 'border-white/10 bg-[#0F1115] text-[#C8CDD8]'
+                  }`}
+                >
+                  {updateState.message}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                {updateState.phase === 'update_ready' ? (
+                  <button
+                    type="button"
+                    onClick={() => void applyPendingUpdateNow()}
+                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-semibold text-white hover:bg-emerald-400"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Terapkan Update Sekarang</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={
+                      updateState.phase === 'checking' || updateState.phase === 'updating'
+                    }
+                    onClick={() => void checkForUpdatesNow({ manual: true })}
+                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
+                  >
+                    {updateState.phase === 'checking' || updateState.phase === 'updating' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    <span>Cek Update Sekarang</span>
+                  </button>
+                )}
+
+                {updateState.isApkLiveOta && (
+                  <button
+                    type="button"
+                    onClick={switchToOfflineApkBundle}
+                    className="min-h-[40px] rounded-xl border border-white/12 bg-[#0F1115] px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                  >
+                    Versi Offline
+                  </button>
+                )}
+              </div>
             </div>
-          </form>
+          </div>
         )}
       </div>
 

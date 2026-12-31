@@ -315,8 +315,29 @@ async function startServer() {
     next();
   });
 
+  const readServerAppVersion = (): string => {
+    if (!isProd) return 'dev';
+    try {
+      const versionFile = path.resolve(process.cwd(), 'dist', 'version.json');
+      if (fs.existsSync(versionFile)) {
+        const parsed = JSON.parse(fs.readFileSync(versionFile, 'utf8')) as { buildId?: unknown };
+        if (typeof parsed.buildId === 'string' && parsed.buildId.trim()) {
+          return parsed.buildId.trim();
+        }
+      }
+      const indexFile = path.resolve(process.cwd(), 'dist', 'index.html');
+      if (fs.existsSync(indexFile)) {
+        return `mtime-${Math.trunc(fs.statSync(indexFile).mtimeMs)}`;
+      }
+    } catch {
+      // ignore read errors
+    }
+    return 'prod';
+  };
+
   // Lightweight health check
   app.get('/api/health', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     const protoHeader = req.get('x-forwarded-proto');
     const proto = (protoHeader ? protoHeader.split(',')[0] : req.protocol || 'https').trim();
     const host = req.get('host')?.trim();
@@ -330,6 +351,7 @@ async function startServer() {
       ok: true,
       aiConfigured: Boolean(getAiClient()),
       publicUrl,
+      appVersion: readServerAppVersion(),
     });
   });
 
@@ -1372,7 +1394,8 @@ export { ErrorOverlay, createHotContext, injectQuery, removeStyle, updateStyle }
               base === 'index.html' ||
               base === 'sw.js' ||
               base === 'registerSW.js' ||
-              base === 'manifest.webmanifest'
+              base === 'manifest.webmanifest' ||
+              base === 'version.json'
             ) {
               res.setHeader('Cache-Control', 'no-store, must-revalidate');
             } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
