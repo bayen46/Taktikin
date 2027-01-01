@@ -44,6 +44,7 @@ interface AvatarStageProps {
   trackingFps: number;
   calibrationStatus?: CalibrationStatus;
   isFullscreen: boolean;
+  isSystemPip?: boolean;
   isRecording: boolean;
   recordingSeconds: number;
   isExtCamBroadcasting: boolean;
@@ -78,6 +79,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
   trackingFps,
   calibrationStatus = 'idle',
   isFullscreen,
+  isSystemPip = false,
   isRecording,
   recordingSeconds,
   isExtCamBroadcasting,
@@ -97,6 +99,83 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
   const exitRevealTimerRef = useRef<number | null>(null);
   const [renderFps, setRenderFps] = useState(60);
   const [showExitHint, setShowExitHint] = useState(false);
+  const [captureShieldActive, setCaptureShieldActive] = useState(false);
+  const captureShieldTimerRef = useRef<number | null>(null);
+
+  const privacyShieldEnabled = settings.facePrivacyShield !== false;
+  const shouldHideFaceVisuals =
+    !settings.showCameraPreview ||
+    isFullscreen ||
+    (privacyShieldEnabled && (isRecording || isExtCamBroadcasting || captureShieldActive));
+
+  // Auto-hide face detection visuals on print, screenshot keys, blur, or OS overlay transitions
+  useEffect(() => {
+    if (!privacyShieldEnabled) {
+      setCaptureShieldActive(false);
+      return;
+    }
+
+    const triggerTemporaryShield = (durationMs = 2400) => {
+      setCaptureShieldActive(true);
+      if (captureShieldTimerRef.current) {
+        window.clearTimeout(captureShieldTimerRef.current);
+      }
+      captureShieldTimerRef.current = window.setTimeout(() => {
+        setCaptureShieldActive(false);
+        captureShieldTimerRef.current = null;
+      }, durationMs);
+    };
+
+    const handleBeforePrint = () => setCaptureShieldActive(true);
+    const handleAfterPrint = () => triggerTemporaryShield(600);
+    const handleBlur = () => setCaptureShieldActive(true);
+    const handleFocus = () => triggerTemporaryShield(250);
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') {
+        setCaptureShieldActive(true);
+      } else {
+        triggerTemporaryShield(250);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key?.toLowerCase();
+      const isPrintScreen = key === 'printscreen';
+      const isWinSnip = (e.metaKey || e.ctrlKey) && e.shiftKey && key === 's';
+      const isMacShot = e.metaKey && e.shiftKey && (key === '3' || key === '4' || key === '5');
+      if (isPrintScreen || isWinSnip || isMacShot) {
+        triggerTemporaryShield(2800);
+      }
+    };
+
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      if (captureShieldTimerRef.current) {
+        window.clearTimeout(captureShieldTimerRef.current);
+        captureShieldTimerRef.current = null;
+      }
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [privacyShieldEnabled]);
+
+  // Immediately wipe any lingering landmark dots when hidden
+  useEffect(() => {
+    if (!shouldHideFaceVisuals) return;
+    const pCanvas = previewCanvasRef.current;
+    if (!pCanvas) return;
+    const pctx = pCanvas.getContext('2d');
+    pctx?.clearRect(0, 0, pCanvas.width, pCanvas.height);
+  }, [shouldHideFaceVisuals, previewCanvasRef]);
 
   // Clean up exit hint timer when leaving fullscreen
   useEffect(() => {
@@ -113,7 +192,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
   }, [isFullscreen]);
 
   const revealExitTemporarily = () => {
-    if (!isFullscreen) return;
+    if (!isFullscreen || isSystemPip) return;
     setShowExitHint(true);
     if (exitRevealTimerRef.current) window.clearTimeout(exitRevealTimerRef.current);
     exitRevealTimerRef.current = window.setTimeout(() => {
@@ -356,33 +435,33 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
         if (isFullscreen) revealExitTemporarily();
       }}
       onDoubleClick={() => {
-        if (isFullscreen) onToggleFullscreen();
+        if (isFullscreen && !isSystemPip) onToggleFullscreen();
       }}
       onPointerLeave={handlePointerLeave}
       className={`relative h-full w-full overflow-hidden select-none touch-none ${
-        isTransparent && !isFullscreen ? 'bg-checkerboard' : isFullscreen && isTransparent ? 'bg-transparent' : 'bg-[#14171F]'
+        isTransparent && !isFullscreen ? 'bg-checkerboard' : isFullscreen && isTransparent ? 'bg-transparent' : 'bg-surface-deep'
       }`}
     >
-      {/* Hidden or PiP video feed for MediaPipe */}
+      {/* Hidden or PiP video feed for MediaPipe (kept offscreen/opacity-0 so tracking runs silently without being captured) */}
       <video
         ref={videoRef}
         playsInline
         muted
         autoPlay
         className={
-          isCameraActive && settings.showCameraPreview && !isFullscreen
-            ? `pointer-events-none absolute bottom-3 left-3 z-20 h-24 w-32 rounded-xl border border-white/15 bg-black object-cover shadow-xl sm:h-28 sm:w-36 ${
+          isCameraActive && !shouldHideFaceVisuals
+            ? `face-detection-shield pointer-events-none absolute bottom-3 left-3 z-20 h-24 w-32 rounded-xl border border-white/15 bg-black object-cover shadow-xl sm:h-28 sm:w-36 ${
                 settings.mirror ? '-scale-x-100' : ''
               }`
-            : 'pointer-events-none absolute h-px w-px opacity-0'
+            : 'face-detection-shield pointer-events-none absolute -left-[9999px] h-px w-px opacity-0'
         }
       />
-      {isCameraActive && settings.showCameraPreview && !isFullscreen && (
+      {isCameraActive && !shouldHideFaceVisuals && (
         <canvas
           ref={previewCanvasRef}
           width={160}
           height={120}
-          className="pointer-events-none absolute bottom-3 left-3 z-20 h-24 w-32 rounded-xl sm:h-28 sm:w-36"
+          className="face-detection-shield pointer-events-none absolute bottom-3 left-3 z-20 h-24 w-32 rounded-xl sm:h-28 sm:w-36"
         />
       )}
 
@@ -391,8 +470,8 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
 
       {/* TikTok Live Gift Alert Banner (hidden in pure avatar capture mode) */}
       {!isFullscreen && showOverlays && activeGiftAlert && (
-        <div className="pointer-events-none absolute left-1/2 top-14 z-30 flex max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-2xl border border-[#FF5C77]/50 bg-[#14171F]/92 px-4 py-2.5 shadow-2xl backdrop-blur-md">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF5C77] text-white">
+        <div className="pointer-events-none absolute left-1/2 top-14 z-30 flex max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-2xl border border-accent/50 bg-surface-deep/92 px-4 py-2.5 shadow-2xl backdrop-blur-md">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-ink">
             <Gift className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -400,7 +479,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
               {activeGiftAlert.user} mengirim {activeGiftAlert.giftName} x
               {activeGiftAlert.repeatCount}
             </p>
-            <p className="font-mono-num text-[11px] text-[#FFB0BF]">
+            <p className="font-mono-num text-[11px] text-accent-pale">
               {activeGiftAlert.totalCoins.toLocaleString('id-ID')} koin
             </p>
           </div>
@@ -410,8 +489,8 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
       {/* TikTok Live AI Subtitle or Pinned Comment (hidden in pure avatar capture mode) */}
       {!isFullscreen && showOverlays && stageCaption && (
         <div
-          className={`absolute bottom-3 left-1/2 z-30 w-[min(92%,520px)] -translate-x-1/2 rounded-2xl border bg-[#0F1115]/88 px-4 py-2.5 shadow-2xl backdrop-blur-md ${
-            isCameraActive && settings.showCameraPreview && !isFullscreen
+          className={`absolute bottom-3 left-1/2 z-30 w-[min(92%,520px)] -translate-x-1/2 rounded-2xl border bg-canvas/88 px-4 py-2.5 shadow-2xl backdrop-blur-md ${
+            isCameraActive && !shouldHideFaceVisuals
               ? 'sm:bottom-3 sm:left-auto sm:right-3 sm:w-[min(56%,420px)] sm:translate-x-0'
               : ''
           } ${stageCaption.kind === 'pinned' ? 'border-amber-400/40' : 'border-white/12'}`}
@@ -420,7 +499,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
             <div className="min-w-0 flex-1">
               <p
                 className={`truncate text-[11px] font-semibold ${
-                  stageCaption.kind === 'pinned' ? 'text-amber-300' : 'text-[#FF8FA3]'
+                  stageCaption.kind === 'pinned' ? 'text-amber-300' : 'text-accent-soft'
                 }`}
               >
                 {stageCaption.label}
@@ -444,9 +523,9 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
 
       {/* Loading overlay while MediaPipe initializes on first camera start */}
       {!isFullscreen && isLoadingModel && (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#0F1115]/60 backdrop-blur-sm">
-          <div className="rounded-xl border border-white/10 bg-[#161920] px-5 py-3.5 text-center shadow-2xl">
-            <div className="mx-auto mb-2.5 h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-[#FF5C77]" />
+        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-canvas/60 backdrop-blur-sm">
+          <div className="rounded-xl border border-white/10 bg-surface px-5 py-3.5 text-center shadow-2xl">
+            <div className="mx-auto mb-2.5 h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-accent" />
             <p className="text-sm font-medium text-[#F4F5F7]">Menyiapkan pelacak wajah...</p>
             <p className="mt-0.5 text-xs text-[#9AA0AD]">
               Unduhan ringan hanya pada pemakaian pertama
@@ -457,18 +536,18 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
 
       {/* Subtle top-left readout inside stage (only meaningful real data) */}
       {!isFullscreen && (
-        <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg bg-[#0F1115]/65 px-2.5 py-1.5 text-[11px] font-medium text-[#E2E5EC] backdrop-blur-md">
-          {isCameraActive && (
+        <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg bg-canvas/65 px-2.5 py-1.5 text-[11px] font-medium text-[#E2E5EC] backdrop-blur-md">
+          {isCameraActive && !shouldHideFaceVisuals && (
             <span
-              className={`h-2 w-2 rounded-full ${
+              className={`face-detection-shield h-2 w-2 rounded-full ${
                 faceDetected ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
               aria-hidden="true"
             />
           )}
           <span className="font-mono-num">{renderFps} FPS</span>
-          {isCameraActive && (
-            <>
+          {isCameraActive && !shouldHideFaceVisuals && (
+            <span className="face-detection-shield flex items-center gap-2">
               <span className="text-white/25" aria-hidden="true">
                 ·
               </span>
@@ -481,7 +560,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
               <span className={faceDetected ? 'text-emerald-300' : 'text-amber-300'}>
                 {faceDetected ? 'Wajah aktif' : 'Cari wajah'}
               </span>
-            </>
+            </span>
           )}
           {!isCameraActive && activeSource === 'audio' && (
             <>
@@ -515,17 +594,17 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
         <div className="absolute right-3 top-3 z-20 flex items-center">
           <button
             onClick={onToggleFullscreen}
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0F1115]/65 text-[#F4F5F7] backdrop-blur-md transition-colors hover:bg-[#0F1115]/90"
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-canvas/65 text-[#F4F5F7] backdrop-blur-md transition-colors hover:bg-canvas/90"
             title="Mode tangkap avatar bersih (Stream)"
             aria-label="Mode tangkap avatar bersih (Stream)"
           >
             <Maximize2 className="h-4 w-4" />
           </button>
         </div>
-      ) : (
+      ) : !isSystemPip ? (
         <button
           onClick={onToggleFullscreen}
-          className={`fixed right-3 top-3 z-30 flex items-center gap-1.5 rounded-lg bg-[#0F1115]/75 px-3 py-2 text-xs font-medium text-[#F4F5F7] backdrop-blur-md transition-opacity duration-200 ${
+          className={`fixed right-3 top-3 z-30 flex items-center gap-1.5 rounded-lg bg-canvas/75 px-3 py-2 text-xs font-medium text-[#F4F5F7] backdrop-blur-md transition-opacity duration-200 ${
             showExitHint ? 'opacity-100' : 'pointer-events-none opacity-0'
           }`}
           title="Keluar mode layar avatar bersih"
@@ -534,7 +613,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
           <Minimize2 className="h-3.5 w-3.5" />
           <span>Keluar</span>
         </button>
-      )}
+      ) : null}
     </div>
   );
 };

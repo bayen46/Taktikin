@@ -13,6 +13,9 @@ interface FloatingAvatarPipProps {
   isSpeaking: boolean;
   hasGiftAlert: boolean;
   label: string;
+  canUseSystemPip: boolean;
+  isSystemPipActive: boolean;
+  onEnterSystemPip: () => void;
   onExpandToStage: () => void;
   onDismiss: () => void;
 }
@@ -23,16 +26,17 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
   isSpeaking,
   hasGiftAlert,
   label,
+  canUseSystemPip,
+  isSystemPipActive,
+  onEnterSystemPip,
   onExpandToStage,
   onDismiss,
 }) => {
   const pipCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const osVideoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [expanded, setExpanded] = useState(false);
   const [showControls, setShowControls] = useState(true);
-  const [osPipActive, setOsPipActive] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const dragRef = useRef<{
     dragging: boolean;
@@ -45,11 +49,6 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
 
   const width = expanded ? 156 : 116;
   const height = expanded ? 196 : 148;
-
-  const canOsPip =
-    typeof document !== 'undefined' &&
-    'pictureInPictureEnabled' in document &&
-    document.pictureInPictureEnabled;
 
   // Set default top-right position inside safe viewport area
   useEffect(() => {
@@ -127,20 +126,6 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, [sourceCanvasRef, width, height]);
 
-  // Track native OS PiP exit
-  useEffect(() => {
-    const vid = osVideoRef.current;
-    if (!vid) return;
-    const onLeave = () => {
-      setOsPipActive(false);
-      const stream = vid.srcObject as MediaStream | null;
-      stream?.getTracks().forEach((t) => t.stop());
-      vid.srcObject = null;
-    };
-    vid.addEventListener('leavepictureinpicture', onLeave);
-    return () => vid.removeEventListener('leavepictureinpicture', onLeave);
-  }, []);
-
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return;
     const cur = pos || { x: Math.max(12, window.innerWidth - width - 12), y: 62 };
@@ -184,39 +169,12 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
     }
   };
 
-  const handleToggleOsPip = async () => {
-    const src = sourceCanvasRef.current;
-    const vid = osVideoRef.current;
-    if (!src || !vid || typeof src.captureStream !== 'function') return;
-
-    try {
-      if (document.pictureInPictureElement) {
-        await document.exitPictureInPicture();
-        setOsPipActive(false);
-        return;
-      }
-      const stream = src.captureStream(24);
-      vid.srcObject = stream;
-      await vid.play();
-      await vid.requestPictureInPicture();
-      setOsPipActive(true);
-    } catch {
-      setOsPipActive(false);
-    }
-  };
-
   const stylePos = pos
     ? { left: `${pos.x}px`, top: `${pos.y}px`, width: `${width}px`, height: `${height}px` }
     : { right: '12px', top: '62px', width: `${width}px`, height: `${height}px` };
 
   return (
     <>
-      <video
-        ref={osVideoRef}
-        muted
-        playsInline
-        className="pointer-events-none fixed h-px w-px opacity-0"
-      />
       <div
         ref={containerRef}
         style={stylePos}
@@ -224,9 +182,9 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`fixed z-40 overflow-hidden rounded-2xl border bg-[#14171F] shadow-2xl transition-[border-color,width,height] duration-150 select-none touch-none lg:hidden ${
+        className={`fixed z-40 overflow-hidden rounded-2xl border bg-surface-deep shadow-2xl transition-[border-color,width,height] duration-150 select-none touch-none lg:hidden ${
           hasGiftAlert
-            ? 'border-[#FF5C77] shadow-[#FF5C77]/25'
+            ? 'border-accent shadow-accent/25'
             : isSpeaking
               ? 'border-emerald-400/75 shadow-emerald-500/20'
               : 'border-white/20 shadow-black/60'
@@ -236,9 +194,9 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
         <canvas ref={pipCanvasRef} className="block h-full w-full" />
 
         {/* Subtle label top-left */}
-        <div className="pointer-events-none absolute left-1.5 top-1.5 flex items-center gap-1 rounded-md bg-[#0F1115]/75 px-1.5 py-0.5 text-[10px] font-medium text-[#F4F5F7] backdrop-blur-sm">
+        <div className="pointer-events-none absolute left-1.5 top-1.5 flex items-center gap-1 rounded-md bg-canvas/75 px-1.5 py-0.5 text-[10px] font-medium text-[#F4F5F7] backdrop-blur-sm">
           {isLiveActive && (
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FF5C77]" aria-hidden="true" />
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
           )}
           <span className="truncate max-w-[68px]">{label}</span>
         </div>
@@ -246,7 +204,7 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
         {/* Dismiss button top-right */}
         <button
           onClick={onDismiss}
-          className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-md bg-[#0F1115]/75 text-[#E2E5EC] backdrop-blur-sm hover:bg-[#0F1115]"
+          className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-md bg-canvas/75 text-[#E2E5EC] backdrop-blur-sm hover:bg-canvas"
           aria-label="Sembunyikan PiP"
           title="Sembunyikan PiP"
         >
@@ -255,7 +213,7 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
 
         {/* Bottom quick action bar (tap PiP bubble to toggle) */}
         {showControls && (
-          <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1 rounded-lg bg-[#0F1115]/80 p-1 backdrop-blur-sm">
+          <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1 rounded-lg bg-canvas/80 p-1 backdrop-blur-sm">
             <button
               onClick={() => setExpanded((v) => !v)}
               className="flex h-7 flex-1 items-center justify-center rounded-md text-[#E2E5EC] hover:bg-white/15"
@@ -268,14 +226,15 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
                 <Maximize2 className="h-3.5 w-3.5" />
               )}
             </button>
-            {canOsPip && (
+            {canUseSystemPip && (
               <button
-                onClick={handleToggleOsPip}
+                type="button"
+                onClick={onEnterSystemPip}
                 className={`flex h-7 flex-1 items-center justify-center rounded-md transition-colors hover:bg-white/15 ${
-                  osPipActive ? 'text-[#FF5C77]' : 'text-[#E2E5EC]'
+                  isSystemPipActive ? 'text-accent' : 'text-[#E2E5EC]'
                 }`}
-                aria-label="Buka PiP jendela luar"
-                title="PiP jendela luar"
+                aria-label="PiP di atas aplikasi lain"
+                title="PiP di atas aplikasi lain"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
               </button>

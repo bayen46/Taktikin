@@ -255,22 +255,22 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
   return (
     <div
       className={`relative h-dvh w-screen overflow-hidden ${
-        cleanMode ? 'bg-transparent' : bgTransparent ? 'bg-checkerboard' : 'bg-[#14171F]'
+        cleanMode ? 'bg-transparent' : bgTransparent ? 'bg-checkerboard' : 'bg-surface-deep'
       }`}
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
 
       {/* Gift Alert synced from phone (hidden in clean / pure avatar capture mode) */}
       {!cleanMode && !avatarOnly && giftAlert && (
-        <div className="pointer-events-none fixed left-1/2 top-6 z-20 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-2xl border border-[#FF5C77]/50 bg-[#14171F]/92 px-4 py-2.5 shadow-2xl backdrop-blur-md">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF5C77] text-white">
+        <div className="pointer-events-none fixed left-1/2 top-6 z-20 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-2xl border border-accent/50 bg-surface-deep/92 px-4 py-2.5 shadow-2xl backdrop-blur-md">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-ink">
             <Gift className="h-4 w-4" />
           </div>
           <div>
             <p className="text-xs font-semibold text-white">
               {giftAlert.user} mengirim {giftAlert.giftName} x{giftAlert.repeatCount}
             </p>
-            <p className="font-mono-num text-[11px] text-[#FFB0BF]">
+            <p className="font-mono-num text-[11px] text-accent-pale">
               {giftAlert.totalCoins.toLocaleString('id-ID')} koin
             </p>
           </div>
@@ -279,10 +279,10 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
 
       {/* Subtitle synced from phone (hidden in clean / pure avatar capture mode) */}
       {!cleanMode && !avatarOnly && caption && (
-        <div className="pointer-events-none fixed bottom-6 left-1/2 z-20 w-[min(90vw,560px)] -translate-x-1/2 rounded-2xl border border-white/12 bg-[#0F1115]/88 px-5 py-3 shadow-2xl backdrop-blur-md">
+        <div className="pointer-events-none fixed bottom-6 left-1/2 z-20 w-[min(90vw,560px)] -translate-x-1/2 rounded-2xl border border-white/12 bg-canvas/88 px-5 py-3 shadow-2xl backdrop-blur-md">
           <p
             className={`text-[11px] font-semibold ${
-              caption.kind === 'pinned' ? 'text-amber-300' : 'text-[#FF8FA3]'
+              caption.kind === 'pinned' ? 'text-amber-300' : 'text-accent-soft'
             }`}
           >
             {caption.label}
@@ -293,9 +293,9 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
 
       {/* Waiting overlay with QR code so phone can scan this screen directly */}
       {!hasFrame && !cleanMode && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0F1115]/82 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#161920] p-6 text-center shadow-2xl">
-            <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#FF5C77]/15 text-[#FF5C77]">
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-canvas/82 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-surface p-6 text-center shadow-2xl">
+            <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent">
               <QrCode className="h-5 w-5" />
             </div>
             <h1 className="font-display text-lg font-semibold text-white">
@@ -316,7 +316,7 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
             <div className="mt-4 flex gap-2">
               <button
                 onClick={handleCopyObs}
-                className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FF5C77] px-3 text-xs font-semibold text-white hover:bg-[#FF4262]"
+                className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
               >
                 {copiedObs ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copiedObs ? 'Disalin' : 'Link OBS'}
@@ -334,7 +334,7 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
 
       {/* Subtle corner controls (hidden when ?clean=1 for OBS Browser Source) */}
       {!cleanMode && (
-        <div className="fixed bottom-3 right-3 z-40 flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0F1115]/80 p-1.5 opacity-80 backdrop-blur-md transition-opacity hover:opacity-100">
+        <div className="fixed bottom-3 right-3 z-40 flex items-center gap-1.5 rounded-xl border border-white/10 bg-canvas/80 p-1.5 opacity-80 backdrop-blur-md transition-opacity hover:opacity-100">
           {(
             [
               { id: 'follow', label: 'Ikuti HP' },
@@ -348,7 +348,7 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
               onClick={() => setOverrideBg(opt.id)}
               className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                 overrideBg === opt.id
-                  ? 'bg-[#FF5C77] text-white'
+                  ? 'bg-accent text-accent-ink'
                   : 'text-[#9AA0AD] hover:text-white'
               }`}
             >

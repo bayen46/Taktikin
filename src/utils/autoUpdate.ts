@@ -482,7 +482,46 @@ export function initAutoUpdate(): void {
     return;
   }
 
-  // On Web / PWA / APK Live OTA origin: register PWA auto-update SW
+  // In development mode or AI Studio preview environments, do not register a Service Worker.
+  // Actively unregister any stale or leftover service worker (e.g. dev-sw.js) to keep dev logs clean.
+  const isDevOrPreview =
+    Boolean(import.meta.env.DEV) ||
+    isAiStudioPreviewUrl(window.location.origin) ||
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1';
+
+  if (isDevOrPreview) {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => {
+          for (const reg of regs) {
+            void reg.unregister();
+          }
+        })
+        .catch(() => {});
+    }
+
+    // Still schedule background version check via /api/health for live server updates
+    window.setTimeout(() => {
+      void checkForUpdatesNow({ manual: false });
+    }, 2500);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastAutoCheckAt < 45_000) return;
+      lastAutoCheckAt = now;
+      void checkForUpdatesNow({ manual: false });
+    });
+
+    window.addEventListener('online', () => {
+      void checkForUpdatesNow({ manual: false });
+    });
+    return;
+  }
+
+  // On Production Web / PWA / APK Live OTA origin: register PWA auto-update SW
   const hadController =
     typeof navigator !== 'undefined' &&
     'serviceWorker' in navigator &&
@@ -511,7 +550,11 @@ export function initAutoUpdate(): void {
         swRegistration = registration;
         if (!registration) return;
         window.setInterval(() => {
-          void registration.update();
+          try {
+            void registration.update().catch(() => {});
+          } catch {
+            // ignore update check failures
+          }
         }, 5 * 60 * 1000);
       },
       onNeedRefresh() {
@@ -527,6 +570,9 @@ export function initAutoUpdate(): void {
       },
       onOfflineReady() {
         refreshRuntimeFlags();
+      },
+      onRegisterError(error) {
+        console.warn('PWA service worker registration notice:', error);
       },
     });
   } catch {

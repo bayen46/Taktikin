@@ -112,6 +112,8 @@ export function useTikTokLive({
   const ttsCooldownUntilRef = useRef<number>(0);
   const speakGenRef = useRef(0);
   const activeProcessIdRef = useRef(0);
+  const expressionResetTimerRef = useRef<number | null>(null);
+  const expressionOwnerGenRef = useRef(0);
   const prefetchMapRef = useRef<Map<string, Promise<AiReplyPayload>>>(new Map());
 
   const personaRef = useRef(persona);
@@ -264,6 +266,37 @@ export function useTikTokLive({
     }
     aiSpeakingRef.current = false;
     setIsSpeaking(false);
+  }, []);
+
+  const cancelAutoExpressionReset = useCallback(() => {
+    expressionOwnerGenRef.current += 1;
+    if (expressionResetTimerRef.current !== null) {
+      window.clearTimeout(expressionResetTimerRef.current);
+      expressionResetTimerRef.current = null;
+    }
+  }, []);
+
+  const applyAiExpression = useCallback((expr: ExpressionId): number => {
+    if (expressionResetTimerRef.current !== null) {
+      window.clearTimeout(expressionResetTimerRef.current);
+      expressionResetTimerRef.current = null;
+    }
+    const nextGen = ++expressionOwnerGenRef.current;
+    onApplyExpressionRef.current(expr);
+    return nextGen;
+  }, []);
+
+  const scheduleExpressionReset = useCallback((ownerGen: number, delayMs = 1200) => {
+    if (expressionOwnerGenRef.current !== ownerGen) return;
+    if (expressionResetTimerRef.current !== null) {
+      window.clearTimeout(expressionResetTimerRef.current);
+    }
+    expressionResetTimerRef.current = window.setTimeout(() => {
+      expressionResetTimerRef.current = null;
+      if (expressionOwnerGenRef.current !== ownerGen) return;
+      if (aiSpeakingRef.current || processingRef.current) return;
+      onApplyExpressionRef.current('neutral');
+    }, delayMs);
   }, []);
 
   const showGiftAlert = useCallback((ev: LiveEvent) => {
@@ -830,9 +863,8 @@ export function useTikTokLive({
         .map((item) => `${item.user}: ${item.text} -> ${item.aiReply || ''}`);
 
       const p = personaRef.current;
-      let res: Response;
-      try {
-        res = await fetch(apiUrl('/api/tiktok-ai/respond'), {
+      const doFetch = async () => {
+        return fetch(apiUrl('/api/tiktok-ai/respond'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -853,8 +885,19 @@ export function useTikTokLive({
             recentContext,
           }),
         });
+      };
+
+      let res: Response;
+      try {
+        res = await doFetch();
       } catch {
-        throw new Error(formatServerConnectionError());
+        // Retry once after brief 1200ms delay in case of transient mobile connection blip
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          res = await doFetch();
+        } catch {
+          throw new Error(formatServerConnectionError());
+        }
       }
 
       const data = await res.json().catch(() => ({}));
@@ -929,7 +972,7 @@ export function useTikTokLive({
           )
         );
 
-        onApplyExpressionRef.current(expr);
+        const exprGen = applyAiExpression(expr);
         onTriggerGestureRef.current(gesture);
         showCaption({
           id: `ai-${ev.id}`,
@@ -949,6 +992,9 @@ export function useTikTokLive({
         }
 
         await speakText(reply);
+        if (activeProcessIdRef.current === procId && expr !== 'neutral') {
+          scheduleExpressionReset(exprGen, 1200);
+        }
       } catch (err) {
         prefetchMapRef.current.delete(ev.id);
         if (activeProcessIdRef.current !== procId) return;
@@ -964,7 +1010,15 @@ export function useTikTokLive({
         }
       }
     },
-    [fetchAiReplyForEvent, pickNextQueuedEvent, showCaption, speakText, stopSpeaking]
+    [
+      applyAiExpression,
+      fetchAiReplyForEvent,
+      pickNextQueuedEvent,
+      scheduleExpressionReset,
+      showCaption,
+      speakText,
+      stopSpeaking,
+    ]
   );
 
   const enqueueEvent = useCallback(
@@ -1070,29 +1124,38 @@ export function useTikTokLive({
     if (!key || key.length < 8) return;
 
     let es: EventSource | null = null;
+    let reconnectTimer: number | null = null;
+
+    const syncStatus = () => {
+      setSseConnected(true);
+      fetch(apiUrl(`/api/tiktok-live/status?roomKey=${encodeURIComponent(key)}`), {
+        cache: 'no-store',
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: TikTokConnectionStatus | null) => {
+          if (!data) return;
+          setTiktokStatus({
+            state: data.state || 'disconnected',
+            username: data.username || '',
+            roomId: data.roomId,
+            viewerCount: Number(data.viewerCount) || 0,
+            totalLikes: Number(data.totalLikes) || 0,
+            error: data.error,
+            connectedAt: data.connectedAt,
+          });
+        })
+        .catch(() => {
+          // ignore transient status sync failure
+        });
+    };
+
     try {
       es = new EventSource(apiUrl(`/api/tiktok-live/stream?roomKey=${encodeURIComponent(key)}`));
+      es.onopen = () => {
+        syncStatus();
+      };
       es.addEventListener('connected', () => {
-        setSseConnected(true);
-        fetch(apiUrl(`/api/tiktok-live/status?roomKey=${encodeURIComponent(key)}`), {
-          cache: 'no-store',
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data: TikTokConnectionStatus | null) => {
-            if (!data) return;
-            setTiktokStatus({
-              state: data.state || 'disconnected',
-              username: data.username || '',
-              roomId: data.roomId,
-              viewerCount: Number(data.viewerCount) || 0,
-              totalLikes: Number(data.totalLikes) || 0,
-              error: data.error,
-              connectedAt: data.connectedAt,
-            });
-          })
-          .catch(() => {
-            // ignore transient status sync failure
-          });
+        syncStatus();
       });
       es.addEventListener('status', (evt) => {
         try {
@@ -1142,12 +1205,41 @@ export function useTikTokLive({
           // ignore malformed SSE chunk
         }
       });
-      es.onerror = () => setSseConnected(false);
+      es.onerror = () => {
+        setSseConnected(false);
+        // If EventSource enters closed state, schedule auto-reconnect attempt
+        if (es?.readyState === 2) {
+          if (reconnectTimer) window.clearTimeout(reconnectTimer);
+          reconnectTimer = window.setTimeout(() => {
+            setServerRevision((r) => r + 1);
+          }, 3500);
+        }
+      };
     } catch {
       setSseConnected(false);
     }
 
+    // Auto-reconnect when user returns to Chrome tab or regains internet
+    const handleWakeup = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        setServerRevision((r) => r + 1);
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleWakeup);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleWakeup);
+    }
+
     return () => {
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleWakeup);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', handleWakeup);
+      }
       es?.close();
       setSseConnected(false);
     };
@@ -1215,10 +1307,11 @@ export function useTikTokLive({
   useEffect(() => {
     return () => {
       stopSpeaking();
+      cancelAutoExpressionReset();
       if (giftAlertTimerRef.current) window.clearTimeout(giftAlertTimerRef.current);
       if (captionTimerRef.current) window.clearTimeout(captionTimerRef.current);
     };
-  }, [stopSpeaking]);
+  }, [cancelAutoExpressionReset, stopSpeaking]);
 
   const replyManuallyWithAi = useCallback(
     (ev: LiveEvent) => {
@@ -1241,7 +1334,7 @@ export function useTikTokLive({
       const p = personaRef.current;
       const expr = options?.expression ?? 'happy';
       const gesture = options?.gesture ?? 'wave';
-      onApplyExpressionRef.current(expr);
+      const exprGen = applyAiExpression(expr);
       onTriggerGestureRef.current(gesture);
       showCaption({
         id: `host-${Date.now()}`,
@@ -1251,9 +1344,13 @@ export function useTikTokLive({
         text: cleaned,
         kind: 'ai',
       });
-      void speakText(cleaned, true);
+      void speakText(cleaned, true).then(() => {
+        if (expr !== 'neutral') {
+          scheduleExpressionReset(exprGen, 1200);
+        }
+      });
     },
-    [showCaption, speakText]
+    [applyAiExpression, scheduleExpressionReset, showCaption, speakText]
   );
 
   const greetViewer = useCallback(
@@ -1359,6 +1456,7 @@ export function useTikTokLive({
     clearCaption,
     clearEvents,
     stopSpeaking,
+    cancelAutoExpressionReset,
     clearAiError: () => setAiError(null),
   };
 }

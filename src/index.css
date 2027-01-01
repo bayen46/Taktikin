@@ -1,23 +1,111 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
+@theme inline {
   --font-display: "Bricolage Grotesque", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-card: var(--surface-card);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-deep: var(--surface-deep);
+  --color-surface-hover: var(--surface-hover);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-pale: var(--accent-pale);
+  --color-accent-ink: var(--accent-ink);
 }
 
-:root {
+:root,
+:root[data-theme="sakura"] {
   color-scheme: dark;
   --canvas: #0f1115;
   --surface: #161920;
+  --surface-card: #1b1f27;
   --surface-elevated: #1e222b;
+  --surface-deep: #14171f;
+  --surface-hover: #2a2f3a;
   --hairline: rgba(255, 255, 255, 0.08);
   --accent: #ff5c77;
   --accent-hover: #ff4262;
+  --accent-soft: #ff8fa3;
+  --accent-pale: #ffb0bf;
+  --accent-ink: #ffffff;
   --text-primary: #f4f5f7;
   --text-secondary: #9aa0ad;
   --text-muted: #6c7280;
+}
+
+:root[data-theme="cyber_aqua"] {
+  --canvas: #081118;
+  --surface: #0d1923;
+  --surface-card: #122230;
+  --surface-elevated: #172a3a;
+  --surface-deep: #0b161f;
+  --surface-hover: #20374a;
+  --accent: #22d3ee;
+  --accent-hover: #06b6d4;
+  --accent-soft: #67e8f9;
+  --accent-pale: #a5f3fc;
+  --accent-ink: #06151c;
+}
+
+:root[data-theme="violet_dusk"] {
+  --canvas: #0e0c17;
+  --surface: #151223;
+  --surface-card: #1c1830;
+  --surface-elevated: #231e3b;
+  --surface-deep: #120f1e;
+  --surface-hover: #2f294d;
+  --accent: #a78bfa;
+  --accent-hover: #8b5cf6;
+  --accent-soft: #c4b5fd;
+  --accent-pale: #ddd6fe;
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme="emerald"] {
+  --canvas: #091310;
+  --surface: #0e1c18;
+  --surface-card: #132621;
+  --surface-elevated: #183029;
+  --surface-deep: #0c1815;
+  --surface-hover: #224038;
+  --accent: #10b981;
+  --accent-hover: #059669;
+  --accent-soft: #6ee7b7;
+  --accent-pale: #a7f3d0;
+  --accent-ink: #051a13;
+}
+
+:root[data-theme="sunset_amber"] {
+  --canvas: #14100b;
+  --surface: #1c1610;
+  --surface-card: #251d15;
+  --surface-elevated: #2f251b;
+  --surface-deep: #18130e;
+  --surface-hover: #3f3224;
+  --accent: #f59e0b;
+  --accent-hover: #d97706;
+  --accent-soft: #fcd34d;
+  --accent-pale: #fde68a;
+  --accent-ink: #1a1103;
+}
+
+:root[data-theme="nordic_frost"] {
+  --canvas: #0b111a;
+  --surface: #111a26;
+  --surface-card: #172334;
+  --surface-elevated: #1d2c40;
+  --surface-deep: #0e1520;
+  --surface-hover: #273a54;
+  --accent: #60a5fa;
+  --accent-hover: #3b82f6;
+  --accent-soft: #93c5fd;
+  --accent-pale: #bfdbfe;
+  --accent-ink: #061221;
 }
 
 html,
@@ -30,6 +118,11 @@ body,
   font-family: var(--font-sans);
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: #ffffff;
 }
 
 .font-display {
@@ -69,7 +162,7 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
   height: 20px;
   border-radius: 9999px;
   background: #f4f5f7;
-  border: 2px solid #0f1115;
+  border: 2px solid var(--canvas);
   margin-top: -8px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   transition: transform 0.12s ease;
@@ -77,7 +170,7 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
 
 input[type="range"].studio-slider:active::-webkit-slider-thumb {
   transform: scale(1.15);
-  background: #ff5c77;
+  background: var(--accent);
 }
 
 input[type="range"].studio-slider::-moz-range-track {
@@ -92,7 +185,7 @@ input[type="range"].studio-slider::-moz-range-thumb {
   height: 20px;
   border-radius: 9999px;
   background: #f4f5f7;
-  border: 2px solid #0f1115;
+  border: 2px solid var(--canvas);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
@@ -126,6 +219,15 @@ input[type="range"].studio-slider::-moz-range-thumb {
 }
 .studio-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.22);
+}
+
+/* Shield face detection preview & landmarks from print/PDF snapshots */
+@media print {
+  .face-detection-shield {
+    display: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

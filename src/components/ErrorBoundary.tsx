@@ -66,8 +66,8 @@ export class ErrorBoundary extends React.Component<
     }
 
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[#0F1115] p-5 text-[#F4F5F7]">
-        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#161920] p-6 shadow-2xl">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-canvas p-5 text-[#F4F5F7]">
+        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-surface p-6 shadow-2xl">
           <h1 className="font-display text-lg font-bold text-white">
             Tampilan Gagal Dimuat
           </h1>
@@ -76,7 +76,7 @@ export class ErrorBoundary extends React.Component<
             Silakan muat ulang atau reset pengaturan lokal.
           </p>
           {this.state.errorMessage && (
-            <p className="mt-3 rounded-lg border border-white/8 bg-[#0F1115] px-3 py-2 font-mono text-[11px] text-amber-200 break-words">
+            <p className="mt-3 rounded-lg border border-white/8 bg-canvas px-3 py-2 font-mono text-[11px] text-amber-200 break-words">
               {this.state.errorMessage}
             </p>
           )}
@@ -84,14 +84,14 @@ export class ErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={() => clearKiroVTCacheAndReload(false)}
-              className="min-h-[44px] flex-1 rounded-xl bg-[#FF5C77] px-4 text-xs font-semibold text-white hover:bg-[#FF4262]"
+              className="min-h-[44px] flex-1 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
             >
               Muat Ulang
             </button>
             <button
               type="button"
               onClick={() => clearKiroVTCacheAndReload(true)}
-              className="min-h-[44px] flex-1 rounded-xl border border-white/12 bg-[#1E222B] px-4 text-xs font-medium text-[#E2E5EC] hover:border-white/25"
+              className="min-h-[44px] flex-1 rounded-xl border border-white/12 bg-surface-elevated px-4 text-xs font-medium text-[#E2E5EC] hover:border-white/25"
             >
               Reset Pengaturan &amp; Cache
             </button>

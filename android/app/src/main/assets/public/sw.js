@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "a24c2c377530366155723960a503137e"
   }, {
     "url": "index.html",
-    "revision": "98b3f76c6e951ccd313dfb81824e876b"
+    "revision": "eb98f3934efb91e87fbef9b024175906"
   }, {
     "url": "icon.svg",
     "revision": "39e08f8ba437659290bc31d0523feda4"
@@ -110,10 +110,13 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/podcast_studio_bg_1798650762740-BXPoqcwi.jpg",
     "revision": null
   }, {
-    "url": "assets/index-Ib4gO_un.css",
+    "url": "assets/index-C8TN0weN.css",
     "revision": null
   }, {
-    "url": "assets/index-BL5Wo6qx.js",
+    "url": "assets/index-9WoVjIAf.js",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_2027-01-01-22-24-10-703_com.android.chrome-edit_782d798e.jpg",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_2027-01-01-20-28-14-085_app.taktikin.vtuber-edit_340bb580.jpg",

@@ -11,7 +11,13 @@ declare global {
   interface Window {
     TaktikinNativeBridge?: {
       setKeepAwake?: (enabled: boolean) => void;
+      setSecureScreen?: (enabled: boolean) => void;
+      setSystemBarColor?: (hexColor: string) => void;
+      isSystemPipSupported?: () => boolean;
+      setSystemPipAuto?: (enabled: boolean) => void;
+      enterSystemPip?: (width: number, height: number) => boolean;
     };
+    __taktikinOnNativePipChange?: (isInPip: boolean) => void;
   }
 }
 

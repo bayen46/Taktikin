@@ -1132,14 +1132,11 @@ async function startServer() {
       ? `Riwayat singkat sebelumnya:\n${recentContext}\n\n${eventDescription}`
       : eventDescription;
 
-    try {
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+    const callModel = async (modelName: string) => {
+      return ai.interactions.create({
+        model: modelName,
         input: prompt,
         system_instruction: systemInstruction,
-        generation_config: {
-          thinking_level: 'minimal',
-        },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -1164,6 +1161,16 @@ async function startServer() {
         },
         store: false,
       });
+    };
+
+    try {
+      let interaction;
+      try {
+        interaction = await callModel('gemini-3.5-flash-lite');
+      } catch (primaryErr: unknown) {
+        console.warn('Primary flash-lite model failed, falling back to helium:', primaryErr);
+        interaction = await callModel('gemini-helium');
+      }
 
       const rawText = interaction.output_text?.trim() || '';
       if (!rawText) {
@@ -1633,6 +1640,19 @@ function injectQuery(url, queryToInject) {
 class ErrorOverlay extends (typeof HTMLElement !== 'undefined' ? HTMLElement : Object) {}
 export { ErrorOverlay, createHotContext, injectQuery, removeStyle, updateStyle };
 `);
+    });
+
+    // Provide self-unregistering script for dev-sw.js / sw.js in development mode
+    // so any lingering browser ServiceWorker registrations gracefully self-destruct without throwing fetch errors.
+    app.get(['/dev-sw.js', '/sw.js'], (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      res.send(
+        `self.addEventListener('install', () => { self.skipWaiting(); });\n` +
+          `self.addEventListener('activate', (event) => {\n` +
+          `  event.waitUntil(self.registration.unregister().then(() => self.clients.claim()));\n` +
+          `});\n`
+      );
     });
 
     const { createServer: createViteServer } = await import('vite');

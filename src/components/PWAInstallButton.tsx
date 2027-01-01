@@ -29,7 +29,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'panel' }> = ({
         onClick={install}
         className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/5 px-4 py-2.5 text-sm font-medium text-[#F4F5F7] transition-colors hover:bg-white/10 active:scale-[0.99]"
       >
-        <Download className="h-4 w-4 text-[#FF5C77]" />
+        <Download className="h-4 w-4 text-accent" />
         Pasang di Layar Utama (PWA)
       </button>
     );
@@ -42,13 +42,13 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'panel' }> = ({
           onClick={() => setShowIOSGuide(true)}
           className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/5 px-4 py-2.5 text-sm font-medium text-[#F4F5F7] transition-colors hover:bg-white/10"
         >
-          <Download className="h-4 w-4 text-[#FF5C77]" />
+          <Download className="h-4 w-4 text-accent" />
           Cara Pasang di iPhone / iPad
         </button>
 
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#161920] p-6 shadow-2xl">
+            <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-surface p-6 shadow-2xl">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-semibold text-[#F4F5F7]">
                   Pasang Taktikin di iOS
@@ -68,7 +68,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'panel' }> = ({
               </ol>
               <button
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 min-h-[44px] w-full rounded-xl bg-[#FF5C77] text-sm font-semibold text-white transition-colors hover:bg-[#FF4262]"
+                className="mt-5 min-h-[44px] w-full rounded-xl bg-accent text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
               >
                 Mengerti
               </button>

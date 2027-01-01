@@ -33,6 +33,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { DownloadApkModal } from './components/DownloadApkModal';
 import { apiUrl, isNativeApk } from './utils/api';
 import { setAppRecordingBusy } from './utils/autoUpdate';
+import { applyUiTheme, loadStoredUiTheme, UiThemeId } from './utils/theme';
 import {
   AVATAR_PRESETS,
   DEFAULT_BACKGROUND_CONFIG,
@@ -43,6 +44,7 @@ import {
 } from './data/presets';
 import { useAvatarRecorder } from './hooks/useAvatarRecorder';
 import { useFaceTracker } from './hooks/useFaceTracker';
+import { useSystemPip } from './hooks/useSystemPip';
 import { useTikTokLive } from './hooks/useTikTokLive';
 import { useWakeLock } from './hooks/useWakeLock';
 import {
@@ -227,6 +229,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   const [showExtCamModal, setShowExtCamModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showDownloadApkModal, setShowDownloadApkModal] = useState(false);
+  const [uiTheme, setUiTheme] = useState<UiThemeId>(() => loadStoredUiTheme());
   const showBrowserApkMenu = !isNativeApk();
   const [showExpressionMenu, setShowExpressionMenu] = useState(false);
   const [showQuickSpeakMenu, setShowQuickSpeakMenu] = useState(false);
@@ -330,6 +333,10 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
 
   const tracker = useFaceTracker(trackingSettings);
   const recorder = useAvatarRecorder(canvasRef);
+  const systemPip = useSystemPip({
+    canvasRef,
+    autoPipEnabled: trackingSettings.autoPip,
+  });
   const live = useTikTokLive({
     liveMode,
     persona,
@@ -337,17 +344,36 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     onTriggerGesture: triggerGesture,
   });
 
+  const effectiveFullscreen = isFullscreen || systemPip.isNativePip;
+
   const isLiveWakeActive =
     live.tiktokStatus.state === 'connected' ||
     live.tiktokStatus.state === 'connecting' ||
     isExtCamBroadcasting ||
-    recorder.isRecording;
+    recorder.isRecording ||
+    systemPip.isSystemPipActive;
   useWakeLock(isLiveWakeActive);
 
   useEffect(() => {
     setAppRecordingBusy(recorder.isRecording);
     return () => setAppRecordingBusy(false);
   }, [recorder.isRecording]);
+
+  // Apply chosen UI theme immediately and keep Android system bars matched
+  useEffect(() => {
+    applyUiTheme(uiTheme, true);
+  }, [uiTheme]);
+
+  // Sync optional Android FLAG_SECURE screenshot/screen-recording blocker
+  useEffect(() => {
+    try {
+      window.TaktikinNativeBridge?.setSecureScreen?.(
+        Boolean(trackingSettings.androidSecureScreen)
+      );
+    } catch {
+      // ignore if native bridge is unavailable
+    }
+  }, [trackingSettings.androidSecureScreen]);
 
   // Keep latest preset snapshot in a ref so we can flush synchronously on app close/background
   const presetSnapshotRef = useRef({
@@ -736,7 +762,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   };
 
   const showAutoPip =
-    !isFullscreen && mobileSheetTab !== null && trackingSettings.autoPip && !pipDismissed;
+    !effectiveFullscreen && mobileSheetTab !== null && trackingSettings.autoPip && !pipDismissed;
 
   const isStreamingActive = tracker.isCameraActive || tracker.isAudioActive;
 
@@ -772,6 +798,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           onClearEvents={live.clearEvents}
           onClearAiError={live.clearAiError}
           onQuickReaction={(exp, gesture) => {
+            live.cancelAutoExpressionReset();
             setExpression(exp);
             triggerGesture(gesture);
           }}
@@ -887,12 +914,19 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   ];
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#0F1115] text-[#F4F5F7]">
-      {!isFullscreen && <OfflineIndicator />}
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-canvas text-[#F4F5F7]">
+      {/* Hidden video element used to stream avatar canvas into browser Picture-in-Picture */}
+      <video
+        ref={systemPip.pipVideoRef}
+        muted
+        playsInline
+        className="pointer-events-none fixed -left-[9999px] h-px w-px opacity-0"
+      />
+      {!effectiveFullscreen && <OfflineIndicator />}
 
       {/* Top Navigation Bar (Compact 52px, 3-zone contract) */}
-      {!isFullscreen && (
-        <header className="z-30 flex h-[52px] shrink-0 items-center justify-between gap-4 border-b border-white/8 bg-[#0F1115]/95 px-4 backdrop-blur-md lg:gap-8 lg:px-6">
+      {!effectiveFullscreen && (
+        <header className="z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-white/8 bg-canvas/95 px-3 backdrop-blur-md sm:gap-4 sm:px-4 lg:gap-8 lg:px-6">
           {/* Zone 1: Brand wordmark */}
           <span className="font-display text-lg font-bold tracking-tight text-[#F4F5F7] whitespace-nowrap shrink-0">
             Taktikin
@@ -915,7 +949,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                 >
                   {item.label}
                   {active && (
-                    <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FF5C77]" />
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-accent" />
                   )}
                 </button>
               );
@@ -931,22 +965,37 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             >
               Setting
               {showSettingsModal && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FF5C77]" />
+                <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-accent" />
               )}
             </button>
           </nav>
 
-          {/* Zone 3: Browser APK download & Primary camera action */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Floating PiP, browser APK download & Primary camera action */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {systemPip.canUseSystemPip && (
+              <button
+                type="button"
+                onClick={() => void systemPip.toggleSystemPip()}
+                className={`inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border transition-colors shrink-0 active:scale-[0.98] ${
+                  systemPip.isSystemPipActive
+                    ? 'border-accent/60 bg-accent/18 text-accent-soft'
+                    : 'border-white/15 bg-white/8 text-[#F4F5F7] hover:border-accent/60 hover:bg-accent/15 hover:text-white'
+                }`}
+                title="PiP di atas aplikasi lain"
+                aria-label="PiP di atas aplikasi lain"
+              >
+                <PictureInPicture2 className="h-4 w-4" />
+              </button>
+            )}
             {showBrowserApkMenu && (
               <button
                 type="button"
                 onClick={() => setShowDownloadApkModal(true)}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/8 px-2.5 text-xs font-semibold text-[#F4F5F7] transition-colors hover:border-[#FF5C77]/60 hover:bg-[#FF5C77]/15 hover:text-white whitespace-nowrap shrink-0 active:scale-[0.98] sm:px-3"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/8 px-2.5 text-xs font-semibold text-[#F4F5F7] transition-colors hover:border-accent/60 hover:bg-accent/15 hover:text-white whitespace-nowrap shrink-0 active:scale-[0.98] sm:px-3"
                 title="Download Aplikasi Android (APK)"
                 aria-label="Download APK Android"
               >
-                <Download className="h-3.5 w-3.5 text-[#FF5C77]" />
+                <Download className="h-3.5 w-3.5 text-accent" />
                 <span className="sm:hidden">APK</span>
                 <span className="hidden sm:inline">Download APK</span>
               </button>
@@ -956,10 +1005,10 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             </div>
             <button
               onClick={handleToggleCamera}
-              className={`inline-flex min-h-[38px] items-center gap-2 rounded-lg px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] sm:gap-2 sm:px-3.5 ${
                 isStreamingActive
-                  ? 'bg-[#2A2F3A] text-white hover:bg-[#353B48]'
-                  : 'bg-[#FF5C77] text-white hover:bg-[#FF4262]'
+                  ? 'bg-surface-hover text-white hover:bg-[#353B48]'
+                  : 'bg-accent text-accent-ink hover:bg-accent-hover'
               }`}
             >
               {isStreamingActive ? (
@@ -970,7 +1019,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               ) : (
                 <>
                   <Camera className="h-3.5 w-3.5" />
-                  <span>Aktifkan Kamera</span>
+                  <span className="sm:hidden">Kamera</span>
+                  <span className="hidden sm:inline">Aktifkan Kamera</span>
                 </>
               )}
             </button>
@@ -978,8 +1028,22 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
         </header>
       )}
 
+      {/* Inline error toast banner if browser/device blocks PiP */}
+      {!effectiveFullscreen && systemPip.pipError && (
+        <div className="z-20 flex items-center justify-between gap-3 border-b border-amber-400/20 bg-amber-500/12 px-4 py-2 text-xs text-amber-100">
+          <span className="truncate">{systemPip.pipError}</span>
+          <button
+            onClick={systemPip.clearPipError}
+            className="text-amber-200/80 hover:text-white shrink-0"
+            aria-label="Tutup pesan PiP"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {/* Inline error toast banner if camera fails while sheet is closed */}
-      {!isFullscreen &&
+      {!effectiveFullscreen &&
         tracker.errorMessage &&
         mobileSheetTab !== 'tracking' &&
         activeTab !== 'tracking' && (
@@ -1030,7 +1094,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               faceDetected={tracker.faceDetected}
               trackingFps={tracker.trackingFps}
               calibrationStatus={tracker.calibrationStatus}
-              isFullscreen={isFullscreen}
+              isFullscreen={effectiveFullscreen}
+              isSystemPip={systemPip.isNativePip}
               isRecording={recorder.isRecording}
               recordingSeconds={recorder.recordingSeconds}
               isExtCamBroadcasting={isExtCamBroadcasting}
@@ -1047,7 +1112,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
 
             {/* Round frosted-glass Mode, Bicara Cepat & Ekspresi floating buttons & popovers
                 (Auto-hides to right edge when unused on mobile web & Android APK only) */}
-            {!isFullscreen && (() => {
+            {!effectiveFullscreen && (() => {
               const dockVisible =
                 mobileEdgeDockOpen || showModeMenu || showQuickSpeakMenu || showExpressionMenu;
               const hasActiveState =
@@ -1071,7 +1136,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
                           Mode Live
                         </span>
-                        <span className="text-[10px] text-[#FF8FA3]">
+                        <span className="text-[10px] text-accent-soft">
                           {liveMode === 'ai' ? 'AI' : 'Human'}
                         </span>
                       </div>
@@ -1086,7 +1151,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                           }}
                           className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-2 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
                             liveMode === 'ai'
-                              ? 'bg-[#FF5C77] text-white shadow-sm'
+                              ? 'bg-accent text-accent-ink shadow-sm'
                               : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
                           }`}
                         >
@@ -1103,7 +1168,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                           }}
                           className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-2 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
                             liveMode === 'human'
-                              ? 'bg-[#FF5C77] text-white shadow-sm'
+                              ? 'bg-accent text-accent-ink shadow-sm'
                               : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
                           }`}
                         >
@@ -1123,14 +1188,14 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                     >
                       <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
                         <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
-                          <Zap className="h-3 w-3 text-[#FF5C77]" />
+                          <Zap className="h-3 w-3 text-accent" />
                           <span>Bicara Cepat</span>
                         </span>
                         {live.isSpeaking && (
                           <button
                             type="button"
                             onClick={live.stopSpeaking}
-                            className="text-[10px] font-semibold text-[#FF8FA3] hover:text-white"
+                            className="text-[10px] font-semibold text-accent-soft hover:text-white"
                           >
                             Hentikan
                           </button>
@@ -1157,14 +1222,14 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                           onChange={(e) => setStageQuickSpeakText(e.target.value)}
                           placeholder="Ketik ucapan..."
                           aria-label="Ketik ucapan untuk penonton"
-                          className="h-9 min-w-0 flex-1 rounded-xl border border-white/12 bg-[#0F1115]/70 px-2.5 text-[11px] text-white placeholder:text-[#8E96A4] focus:border-[#FF5C77] focus:outline-none"
+                          className="h-9 min-w-0 flex-1 rounded-xl border border-white/12 bg-canvas/70 px-2.5 text-[11px] text-white placeholder:text-[#8E96A4] focus:border-accent focus:outline-none"
                         />
                         <button
                           type="submit"
                           disabled={!stageQuickSpeakText.trim()}
                           aria-label="Ucapkan"
                           title="Ucapkan"
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF5C77] text-white shadow-sm transition-colors hover:bg-[#FF4262] active:scale-95 disabled:opacity-45"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-sm transition-colors hover:bg-accent-hover active:scale-95 disabled:opacity-45"
                         >
                           <Volume2 className="h-4 w-4" />
                         </button>
@@ -1231,7 +1296,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
                           Ekspresi
                         </span>
-                        <span className="text-[10px] text-[#FF8FA3]">
+                        <span className="text-[10px] text-accent-soft">
                           {EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}
                         </span>
                       </div>
@@ -1245,6 +1310,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                               role="menuitemradio"
                               aria-checked={active}
                               onClick={() => {
+                                live.cancelAutoExpressionReset();
                                 setExpression(exp.id);
                                 setShowExpressionMenu(false);
                               }}
@@ -1252,7 +1318,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                                 exp.id === 'neutral' ? 'col-span-2' : ''
                               } ${
                                 active
-                                  ? 'bg-[#FF5C77] text-white shadow-sm'
+                                  ? 'bg-accent text-accent-ink shadow-sm'
                                   : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
                               }`}
                             >
@@ -1283,7 +1349,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                       }}
                       aria-label="Tampilkan tombol cepat"
                       title="Tampilkan Bicara Cepat & Ekspresi"
-                      className={`absolute bottom-0 right-0 flex h-12 w-6 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-[#0F1115]/45 text-[#E4E7EC] shadow-lg backdrop-blur-md transition-all duration-300 ease-out active:scale-95 ${
+                      className={`absolute bottom-0 right-0 flex h-12 w-6 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-canvas/45 text-[#E4E7EC] shadow-lg backdrop-blur-md transition-all duration-300 ease-out active:scale-95 ${
                         isAndroidEdgeMode ? '' : 'lg:hidden'
                       } ${
                         dockVisible
@@ -1294,7 +1360,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                       <ChevronLeft className="h-4 w-4" />
                       {hasActiveState && (
                         <span
-                          className="absolute left-1.5 top-2 h-1.5 w-1.5 rounded-full bg-[#FF5C77]"
+                          className="absolute left-1.5 top-2 h-1.5 w-1.5 rounded-full bg-accent"
                           aria-hidden="true"
                         />
                       )}
@@ -1339,8 +1405,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         title={`Mode Live: ${liveMode === 'ai' ? 'Mode AI' : 'Mode Human'}`}
                         className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
                           showModeMenu || liveMode === 'ai'
-                            ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
-                            : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7] hover:bg-[#0F1115]/60'
+                            ? 'border-accent/65 bg-canvas/55 text-white'
+                            : 'border-white/25 bg-canvas/40 text-[#F4F5F7] hover:bg-canvas/60'
                         }`}
                       >
                         {liveMode === 'ai' ? (
@@ -1349,8 +1415,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                           <UserRound className="h-5 w-5" />
                         )}
                         <span
-                          className={`absolute right-2 top-2 h-2 w-2 rounded-full ring-2 ring-[#0F1115]/70 ${
-                            liveMode === 'ai' ? 'bg-[#FF5C77]' : 'bg-emerald-400'
+                          className={`absolute right-2 top-2 h-2 w-2 rounded-full ring-2 ring-canvas/70 ${
+                            liveMode === 'ai' ? 'bg-accent' : 'bg-emerald-400'
                           }`}
                           aria-hidden="true"
                         />
@@ -1369,14 +1435,14 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         title="Bicara Cepat ke Penonton"
                         className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
                           showQuickSpeakMenu || live.isSpeaking
-                            ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
-                            : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7] hover:bg-[#0F1115]/60'
+                            ? 'border-accent/65 bg-canvas/55 text-white'
+                            : 'border-white/25 bg-canvas/40 text-[#F4F5F7] hover:bg-canvas/60'
                         }`}
                       >
                         <Zap className="h-5 w-5" />
                         {live.isSpeaking && (
                           <span
-                            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5C77] ring-2 ring-[#0F1115]/70"
+                            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent ring-2 ring-canvas/70"
                             aria-hidden="true"
                           />
                         )}
@@ -1395,14 +1461,14 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         title={`Ekspresi: ${EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}`}
                         className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
                           showExpressionMenu || expression !== 'neutral'
-                            ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
-                            : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7] hover:bg-[#0F1115]/60'
+                            ? 'border-accent/65 bg-canvas/55 text-white'
+                            : 'border-white/25 bg-canvas/40 text-[#F4F5F7] hover:bg-canvas/60'
                         }`}
                       >
                         <Smile className="h-5 w-5" />
                         {expression !== 'neutral' && (
                           <span
-                            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5C77] ring-2 ring-[#0F1115]/70"
+                            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent ring-2 ring-canvas/70"
                             aria-hidden="true"
                           />
                         )}
@@ -1419,7 +1485,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         }}
                         aria-label="Sembunyikan tombol cepat"
                         title="Sembunyikan ke samping"
-                        className={`flex h-10 w-6 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-[#0F1115]/40 text-[#C8CDD8] shadow-md backdrop-blur-md transition-colors hover:bg-[#0F1115]/60 hover:text-white active:scale-95 ${
+                        className={`flex h-10 w-6 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-canvas/40 text-[#C8CDD8] shadow-md backdrop-blur-md transition-colors hover:bg-canvas/60 hover:text-white active:scale-95 ${
                           isAndroidEdgeMode ? '' : 'lg:hidden'
                         }`}
                       >
@@ -1433,12 +1499,12 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           </div>
 
           {/* Spacer for fixed mobile bottom tab bar */}
-          {!isFullscreen && <div className="h-16 shrink-0 lg:hidden pb-safe" />}
+          {!effectiveFullscreen && <div className="h-16 shrink-0 lg:hidden pb-safe" />}
         </main>
 
         {/* Desktop Right Inspector Dock */}
-        {!isFullscreen && (
-          <aside className="hidden w-[380px] shrink-0 flex-col border-l border-white/8 bg-[#161920] lg:flex">
+        {!effectiveFullscreen && (
+          <aside className="hidden w-[380px] shrink-0 flex-col border-l border-white/8 bg-surface lg:flex">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/8 px-5">
               <h2 className="font-display text-sm font-semibold text-[#F4F5F7]">
                 {panelTitle[activeTab]}
@@ -1466,6 +1532,9 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           isSpeaking={live.isSpeaking}
           hasGiftAlert={Boolean(live.activeGiftAlert)}
           label={avatar.name.trim() || 'Avatar'}
+          canUseSystemPip={systemPip.canUseSystemPip}
+          isSystemPipActive={systemPip.isSystemPipActive}
+          onEnterSystemPip={() => void systemPip.toggleSystemPip()}
           onExpandToStage={() => {
             setMobileSheetTab(null);
             setActiveTab('stage');
@@ -1475,8 +1544,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       )}
 
       {/* Mobile Slide-Up Bottom Sheet */}
-      {!isFullscreen && mobileSheetTab && (
-        <div className="fixed inset-x-0 bottom-16 z-30 flex max-h-[60vh] flex-col rounded-t-3xl border-t border-white/10 bg-[#161920]/98 shadow-2xl backdrop-blur-lg lg:hidden">
+      {!effectiveFullscreen && mobileSheetTab && (
+        <div className="fixed inset-x-0 bottom-16 z-30 flex max-h-[60vh] flex-col rounded-t-3xl border-t border-white/10 bg-surface/98 shadow-2xl backdrop-blur-lg lg:hidden">
           <div className="flex shrink-0 flex-col items-center border-b border-white/8 px-4 pb-3 pt-2.5">
             <div className="mb-2 h-1 w-10 rounded-full bg-white/20" />
             <div className="flex w-full items-center justify-between">
@@ -1497,7 +1566,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                   }}
                   className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
                     showAutoPip
-                      ? 'bg-[#FF5C77]/15 text-[#FF8FA3]'
+                      ? 'bg-accent/15 text-accent-soft'
                       : 'text-[#9AA0AD] hover:bg-white/8 hover:text-white'
                   }`}
                   aria-label={showAutoPip ? 'Sembunyikan PiP' : 'Tampilkan PiP'}
@@ -1522,10 +1591,10 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       )}
 
       {/* Mobile Fixed Bottom Tab Bar */}
-      {!isFullscreen && (
+      {!effectiveFullscreen && (
         <nav
           aria-label="Navigasi Bawah"
-          className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-6 items-center border-t border-white/8 bg-[#0F1115]/95 backdrop-blur-md lg:hidden pb-safe"
+          className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-6 items-center border-t border-white/8 bg-canvas/95 backdrop-blur-md lg:hidden pb-safe"
         >
           {navItems.map((item) => {
             const active =
@@ -1536,7 +1605,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                 key={item.id}
                 onClick={() => handleMobileTabClick(item.id)}
                 className={`flex min-h-[48px] flex-col items-center justify-center gap-1 px-0.5 transition-colors ${
-                  active ? 'text-[#FF5C77]' : 'text-[#9AA0AD] hover:text-white'
+                  active ? 'text-accent' : 'text-[#9AA0AD] hover:text-white'
                 }`}
               >
                 {item.icon}
@@ -1552,7 +1621,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             aria-label="Setting"
             title="Setting"
             className={`flex min-h-[48px] flex-col items-center justify-center gap-1 px-0.5 transition-colors ${
-              showSettingsModal ? 'text-[#FF5C77]' : 'text-[#9AA0AD] hover:text-white'
+              showSettingsModal ? 'text-accent' : 'text-[#9AA0AD] hover:text-white'
             }`}
           >
             <Settings className="h-[20px] w-[20px]" />
@@ -1563,7 +1632,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
         </nav>
       )}
       {/* External Camera QR Pairing & Scanner Modal */}
-      {!isFullscreen && showExtCamModal && (
+      {!effectiveFullscreen && showExtCamModal && (
         <ExternalCameraModal
           roomKey={extCamKey}
           isBroadcasting={isExtCamBroadcasting}
@@ -1582,10 +1651,17 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
         />
       )}
 
-      {/* Setting Modal (Bridge TikTok Live & Server / Update Otomatis) */}
-      {!isFullscreen && showSettingsModal && (
+      {/* Setting Modal (Tema UI, Privasi Deteksi Wajah, PiP, Bridge TikTok Live & Server / Update Otomatis) */}
+      {!effectiveFullscreen && showSettingsModal && (
         <SettingsModal
           roomKey={persona.roomKey}
+          uiTheme={uiTheme}
+          trackingSettings={trackingSettings}
+          canUseSystemPip={systemPip.canUseSystemPip}
+          isSystemPipActive={systemPip.isSystemPipActive}
+          onEnterSystemPip={() => void systemPip.toggleSystemPip()}
+          onChangeUiTheme={setUiTheme}
+          onUpdateTracking={handleUpdateTracking}
           onRegenerateRoomKey={() => handleUpdatePersona({ roomKey: generateRoomKey() })}
           onReconnectServer={live.reconnectServer}
           onOpenDownloadApk={
@@ -1601,7 +1677,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       )}
 
       {/* Download APK Modal (Browser visitors only) */}
-      {!isFullscreen && showBrowserApkMenu && showDownloadApkModal && (
+      {!effectiveFullscreen && showBrowserApkMenu && showDownloadApkModal && (
         <DownloadApkModal onClose={() => setShowDownloadApkModal(false)} />
       )}
     </div>

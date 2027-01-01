@@ -77,8 +77,10 @@ export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
   autoBlink: true,
   antiStaticMotion: true,
   autoPip: true,
-  showCameraPreview: true,
+  showCameraPreview: false,
   showLandmarks: true,
+  facePrivacyShield: true,
+  androidSecureScreen: false,
 };
 
 export const HAIR_STYLES: { id: HairStyle; label: string }[] = [

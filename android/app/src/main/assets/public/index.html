@@ -31,10 +31,30 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="/assets/index-BL5Wo6qx.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Ib4gO_un.css">
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('taktikin_ui_theme_v1');
+          var valid = {
+            sakura: '#0F1115',
+            cyber_aqua: '#081118',
+            violet_dusk: '#0E0C17',
+            emerald: '#091310',
+            sunset_amber: '#14100B',
+            nordic_frost: '#0B111A',
+          };
+          if (t && valid[t]) {
+            document.documentElement.setAttribute('data-theme', t);
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', valid[t]);
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-9WoVjIAf.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-C8TN0weN.css">
   <link rel="manifest" href="/manifest.webmanifest"></head>
-  <body class="bg-[#0F1115] text-[#F4F5F7] antialiased selection:bg-[#FF5C77]/30 selection:text-white">
+  <body class="bg-canvas text-[#F4F5F7] antialiased">
     <div id="root"></div>
     <script>
       (function () {

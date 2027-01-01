@@ -193,7 +193,10 @@ export function formatServerConnectionError(): string {
   }
   const base = getApiBaseUrl();
   if (isNativeApk() && isAiStudioPreviewUrl(base)) {
-    return 'Server preview AI Studio memblokir akses langsung dari APK. Publish aplikasi terlebih dahulu lalu tempel URL publiknya di bawah ini untuk mengaktifkan Live & update OTA.';
+    return 'Server preview AI Studio memblokir akses langsung dari APK. Publish aplikasi terlebih dahulu lalu tempel URL publiknya di pengaturan untuk mengaktifkan Live.';
   }
-  return 'Tidak dapat menghubungi server. Periksa koneksi Wi-Fi / Data Seluler atau URL publik aplikasi.';
+  if (isNativeApk()) {
+    return 'Tidak dapat menghubungi server. Periksa koneksi Wi-Fi / Data Seluler atau URL server aplikasi.';
+  }
+  return 'Tidak dapat menghubungi server. Periksa koneksi internet Anda atau coba beberapa saat lagi.';
 }

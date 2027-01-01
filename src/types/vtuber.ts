@@ -66,6 +66,8 @@ export interface TrackingSettings {
   autoPip: boolean;
   showCameraPreview: boolean;
   showLandmarks: boolean;
+  facePrivacyShield: boolean;
+  androidSecureScreen: boolean;
 }
 
 export type BackgroundPresetId =

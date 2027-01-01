@@ -5,11 +5,15 @@ import {
   ChevronUp,
   Copy,
   Download,
+  EyeOff,
   Globe,
   Link2,
   Loader2,
+  Palette,
+  PictureInPicture2,
   RefreshCw,
   Settings,
+  Shield,
   Smartphone,
   X,
 } from 'lucide-react';
@@ -30,8 +34,18 @@ import {
   useAutoUpdateState,
 } from '../utils/autoUpdate';
 
+import { UI_THEMES, UiThemeId } from '../utils/theme';
+import { TrackingSettings } from '../types/vtuber';
+
 interface SettingsModalProps {
   roomKey: string;
+  uiTheme: UiThemeId;
+  trackingSettings: TrackingSettings;
+  canUseSystemPip?: boolean;
+  isSystemPipActive?: boolean;
+  onEnterSystemPip?: () => void;
+  onChangeUiTheme: (themeId: UiThemeId) => void;
+  onUpdateTracking: (patch: Partial<TrackingSettings>) => void;
   onRegenerateRoomKey: () => void;
   onReconnectServer?: () => void;
   onOpenDownloadApk?: () => void;
@@ -40,11 +54,20 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   roomKey,
+  uiTheme,
+  trackingSettings,
+  canUseSystemPip = false,
+  isSystemPipActive = false,
+  onEnterSystemPip,
+  onChangeUiTheme,
+  onUpdateTracking,
   onRegenerateRoomKey,
   onReconnectServer,
   onOpenDownloadApk,
   onClose,
 }) => {
+  const [showThemeConfig, setShowThemeConfig] = useState(true);
+  const [showPrivacyConfig, setShowPrivacyConfig] = useState(true);
   const [showWebhookConfig, setShowWebhookConfig] = useState(false);
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
@@ -222,12 +245,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-label="Setting"
     >
       <div
-        className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#161920] shadow-2xl sm:rounded-2xl"
+        className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-surface shadow-2xl sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-white/8 px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <Settings className="h-4 w-4 text-[#FF5C77]" />
+            <Settings className="h-4 w-4 text-accent" />
             <h2 className="font-display text-sm font-semibold text-[#F4F5F7]">Setting</h2>
           </div>
           <button
@@ -241,15 +264,281 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="studio-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          {/* 1. Koneksi Bridge TikTok Live */}
-          <div className="rounded-xl border border-white/8 bg-[#1B1F27]">
+          {/* 1. Tema UI Aplikasi */}
+          <div className="rounded-xl border border-white/8 bg-surface-card">
+            <button
+              type="button"
+              onClick={() => setShowThemeConfig((v) => !v)}
+              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+            >
+              <span className="flex items-center gap-2">
+                <Palette className="h-3.5 w-3.5 text-accent" />
+                <span>Tema UI Aplikasi</span>
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="text-[11px] font-medium text-[#9AA0AD]">
+                  {UI_THEMES.find((t) => t.id === uiTheme)?.name || 'Sakura Neon'}
+                </span>
+                {showThemeConfig ? (
+                  <ChevronUp className="h-4 w-4 text-[#9AA0AD]" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-[#9AA0AD]" />
+                )}
+              </span>
+            </button>
+            {showThemeConfig && (
+              <div className="border-t border-white/8 px-3.5 py-3">
+                <div className="grid grid-cols-2 gap-2">
+                  {UI_THEMES.map((theme) => {
+                    const active = uiTheme === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => onChangeUiTheme(theme.id)}
+                        aria-pressed={active}
+                        className={`group flex flex-col gap-2 rounded-xl border p-2.5 text-left transition-all active:scale-[0.98] ${
+                          active
+                            ? 'border-accent bg-accent/10 ring-1 ring-accent/40'
+                            : 'border-white/10 bg-canvas/60 hover:border-white/25'
+                        }`}
+                      >
+                        {/* Mini live studio palette swatch */}
+                        <div
+                          className="relative flex h-11 w-full items-center justify-between overflow-hidden rounded-lg border border-white/10 px-2"
+                          style={{ backgroundColor: theme.canvas }}
+                        >
+                          <div
+                            className="flex h-6 w-[62%] items-center gap-1.5 rounded-md border border-white/10 px-1.5"
+                            style={{ backgroundColor: theme.surfaceCard }}
+                          >
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: theme.accent }}
+                            />
+                            <span
+                              className="h-1.5 flex-1 rounded-full opacity-75"
+                              style={{ backgroundColor: theme.accentSoft }}
+                            />
+                          </div>
+                          <span
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px]"
+                            style={{
+                              backgroundColor: theme.accent,
+                              color: theme.accentInk,
+                            }}
+                          >
+                            {active ? <Check className="h-3 w-3 stroke-[3]" /> : null}
+                          </span>
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-[#F4F5F7]">
+                            {theme.name}
+                          </p>
+                          <p className="truncate text-[10px] text-[#9AA0AD]">{theme.tagline}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 2. Privasi Deteksi Wajah */}
+          <div className="rounded-xl border border-white/8 bg-surface-card">
+            <button
+              type="button"
+              onClick={() => setShowPrivacyConfig((v) => !v)}
+              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+            >
+              <span className="flex items-center gap-2">
+                <EyeOff className="h-3.5 w-3.5 text-accent" />
+                <span>Privasi Deteksi Wajah</span>
+              </span>
+              <span className="flex items-center gap-2">
+                <span
+                  className={`text-[11px] font-medium ${
+                    !trackingSettings.showCameraPreview || trackingSettings.facePrivacyShield !== false
+                      ? 'text-emerald-300'
+                      : 'text-[#9AA0AD]'
+                  }`}
+                >
+                  {!trackingSettings.showCameraPreview ? 'Siluman' : 'Otomatis'}
+                </span>
+                {showPrivacyConfig ? (
+                  <ChevronUp className="h-4 w-4 text-[#9AA0AD]" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-[#9AA0AD]" />
+                )}
+              </span>
+            </button>
+            {showPrivacyConfig && (
+              <div className="space-y-2.5 border-t border-white/8 px-3.5 py-3 text-xs">
+                <p className="leading-relaxed text-[#9AA0AD]">
+                  Sembunyikan pratinjau kamera, titik wajah, dan status deteksi agar tidak ikut
+                  tertangkap perekaman layar maupun tangkapan layar. Pelacakan tetap berjalan aktif
+                  di latar belakang.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateTracking({ showCameraPreview: !trackingSettings.showCameraPreview })
+                  }
+                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#F4F5F7]">Mode Siluman Wajah</p>
+                    <p className="text-[11px] text-[#9AA0AD]">
+                      Sembunyikan visual deteksi wajah setiap saat
+                    </p>
+                  </div>
+                  <span
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                      !trackingSettings.showCameraPreview ? 'bg-accent' : 'bg-white/15'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
+                        !trackingSettings.showCameraPreview ? 'left-6' : 'left-1'
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateTracking({
+                      facePrivacyShield: !(trackingSettings.facePrivacyShield !== false),
+                    })
+                  }
+                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#F4F5F7]">Auto Sembunyi saat Rekam</p>
+                    <p className="text-[11px] text-[#9AA0AD]">
+                      Otomatis sembunyikan saat rekam, stream &amp; screenshot
+                    </p>
+                  </div>
+                  <span
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                      trackingSettings.facePrivacyShield !== false ? 'bg-accent' : 'bg-white/15'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
+                        trackingSettings.facePrivacyShield !== false ? 'left-6' : 'left-1'
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                {isNativeApk() && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateTracking({
+                        androidSecureScreen: !trackingSettings.androidSecureScreen,
+                      })
+                    }
+                    className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
+                  >
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 font-semibold text-[#F4F5F7]">
+                        <Shield className="h-3.5 w-3.5 text-accent-soft" />
+                        <span>Blokir Screenshot Sistem (Android)</span>
+                      </p>
+                      <p className="text-[11px] text-[#9AA0AD]">
+                        Layar jadi hitam di rekaman layar OS. Matikan saat live screen share.
+                      </p>
+                    </div>
+                    <span
+                      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                        trackingSettings.androidSecureScreen ? 'bg-accent' : 'bg-white/15'
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
+                          trackingSettings.androidSecureScreen ? 'left-6' : 'left-1'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 3. PiP Atas Aplikasi Lain */}
+          <div className="space-y-2.5 rounded-xl border border-white/8 bg-surface-card p-3.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 font-semibold text-[#E2E5EC]">
+                <PictureInPicture2 className="h-3.5 w-3.5 text-accent" />
+                <span>PiP Atas Aplikasi Lain</span>
+              </span>
+              <span
+                className={`text-[11px] font-medium ${
+                  isSystemPipActive
+                    ? 'text-emerald-300'
+                    : trackingSettings.autoPip
+                      ? 'text-accent-soft'
+                      : 'text-[#9AA0AD]'
+                }`}
+              >
+                {isSystemPipActive ? 'Aktif' : trackingSettings.autoPip ? 'Auto' : 'Manual'}
+              </span>
+            </div>
+            <p className="leading-relaxed text-[#9AA0AD]">
+              Tampilkan avatar melayang di atas aplikasi lain saat berpindah aplikasi (otomatis di
+              APK Android 8+, atau lewat tombol di bawah pada browser).
+            </p>
+            <button
+              type="button"
+              onClick={() => onUpdateTracking({ autoPip: !trackingSettings.autoPip })}
+              className="flex min-h-[42px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
+            >
+              <span className="font-semibold text-[#F4F5F7]">
+                Auto PiP saat Pindah Aplikasi (Android)
+              </span>
+              <span
+                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                  trackingSettings.autoPip ? 'bg-accent' : 'bg-white/15'
+                }`}
+              >
+                <span
+                  className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
+                    trackingSettings.autoPip ? 'left-6' : 'left-1'
+                  }`}
+                />
+              </span>
+            </button>
+            {canUseSystemPip && onEnterSystemPip && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onEnterSystemPip();
+                }}
+                className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover active:scale-[0.98]"
+              >
+                <PictureInPicture2 className="h-3.5 w-3.5" />
+                <span>{isSystemPipActive ? 'Keluar Mode PiP' : 'Aktifkan PiP Sekarang'}</span>
+              </button>
+            )}
+          </div>
+
+          {/* 4. Koneksi Bridge TikTok Live */}
+          <div className="rounded-xl border border-white/8 bg-surface-card">
             <button
               type="button"
               onClick={() => setShowWebhookConfig((v) => !v)}
               className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
             >
               <span className="flex items-center gap-2">
-                <Link2 className="h-3.5 w-3.5 text-[#FF5C77]" />
+                <Link2 className="h-3.5 w-3.5 text-accent" />
                 <span>Koneksi Bridge TikTok Live</span>
               </span>
               {showWebhookConfig ? (
@@ -270,17 +559,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={onRegenerateRoomKey}
-                      className="inline-flex items-center gap-1 text-[#FF8FA3] hover:text-white"
+                      className="inline-flex items-center gap-1 text-accent-soft hover:text-white"
                     >
                       <RefreshCw className="h-3 w-3" />
                       Buat baru
                     </button>
                   </div>
-                  <div className="font-mono-num rounded-lg border border-white/10 bg-[#0F1115] px-3 py-2 text-xs text-white">
+                  <div className="font-mono-num rounded-lg border border-white/10 bg-canvas px-3 py-2 text-xs text-white">
                     {roomKey}
                   </div>
                 </div>
-                <pre className="overflow-x-auto rounded-lg border border-white/10 bg-[#0F1115] p-2.5 font-mono text-[10px] leading-relaxed text-[#C8CDD8]">
+                <pre className="overflow-x-auto rounded-lg border border-white/10 bg-canvas p-2.5 font-mono text-[10px] leading-relaxed text-[#C8CDD8]">
                   {`POST ${webhookUrl}\n${samplePayload}`}
                 </pre>
                 <button
@@ -300,14 +589,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* 2. Server & Update Otomatis */}
-          <div className="rounded-xl border border-white/8 bg-[#1B1F27]">
+          <div className="rounded-xl border border-white/8 bg-surface-card">
             <button
               type="button"
               onClick={() => setShowServerConfig((v) => !v)}
               className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
             >
               <span className="flex items-center gap-2">
-                <Globe className="h-3.5 w-3.5 text-[#FF5C77]" />
+                <Globe className="h-3.5 w-3.5 text-accent" />
                 <span>Server &amp; Update Otomatis</span>
               </span>
               <span className="flex items-center gap-2">
@@ -339,7 +628,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
-                      className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0F1115] px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
+                      className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-canvas px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
                     />
                     <button
                       type="button"
@@ -356,7 +645,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }}
                       title="Salin URL server"
                       aria-label="Salin URL server"
-                      className="flex min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0F1115] text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                      className="flex min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-canvas text-[#C8CDD8] hover:border-white/25 hover:text-white"
                     >
                       {copiedServerUrl ? (
                         <Check className="h-4 w-4 text-emerald-400" />
@@ -371,7 +660,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         serverCheckStatus.kind === 'ok'
                           ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
                           : serverCheckStatus.kind === 'checking'
-                            ? 'border-white/10 bg-[#0F1115] text-[#C8CDD8]'
+                            ? 'border-white/10 bg-canvas text-[#C8CDD8]'
                             : 'border-amber-400/25 bg-amber-500/10 text-amber-100'
                       }`}
                     >
@@ -382,7 +671,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="submit"
                       disabled={serverCheckStatus.kind === 'checking'}
-                      className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FF5C77] px-3 text-xs font-semibold text-white hover:bg-[#FF4262] disabled:opacity-60"
+                      className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
                     >
                       {serverCheckStatus.kind === 'checking' && (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -393,7 +682,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="button"
                       onClick={handleAutoFillServer}
                       disabled={serverCheckStatus.kind === 'checking'}
-                      className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
+                      className="min-h-[40px] rounded-xl border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
                     >
                       Isi Otomatis
                     </button>
@@ -410,7 +699,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         setServerCheckStatus({ kind: 'idle', message: '' });
                         onReconnectServer?.();
                       }}
-                      className="min-h-[40px] rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                      className="min-h-[40px] rounded-xl border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
                     >
                       Reset
                     </button>
@@ -439,7 +728,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className={`min-h-[36px] shrink-0 rounded-lg border px-3 text-[11px] font-semibold transition-colors ${
                           updateState.otaEnabled
                             ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
-                            : 'border-white/12 bg-[#0F1115] text-[#9AA0AD]'
+                            : 'border-white/12 bg-canvas text-[#9AA0AD]'
                         }`}
                       >
                         {updateState.otaEnabled ? 'Aktif' : 'Mati'}
@@ -454,7 +743,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
                           : updateState.phase === 'error'
                             ? 'border-amber-400/25 bg-amber-500/10 text-amber-100'
-                            : 'border-white/10 bg-[#0F1115] text-[#C8CDD8]'
+                            : 'border-white/10 bg-canvas text-[#C8CDD8]'
                       }`}
                     >
                       {updateState.message}
@@ -478,7 +767,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           updateState.phase === 'checking' || updateState.phase === 'updating'
                         }
                         onClick={() => void checkForUpdatesNow({ manual: true })}
-                        className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
+                        className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
                       >
                         {updateState.phase === 'checking' || updateState.phase === 'updating' ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -493,7 +782,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         onClick={switchToOfflineApkBundle}
-                        className="min-h-[40px] rounded-xl border border-white/12 bg-[#0F1115] px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                        className="min-h-[40px] rounded-xl border border-white/12 bg-canvas px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
                       >
                         Versi Offline
                       </button>
@@ -509,13 +798,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={onOpenDownloadApk}
-              className="flex min-h-[46px] w-full items-center justify-between rounded-xl border border-[#FF5C77]/40 bg-[#FF5C77]/12 px-3.5 text-left text-xs font-semibold text-white transition-colors hover:bg-[#FF5C77]/20"
+              className="flex min-h-[46px] w-full items-center justify-between rounded-xl border border-accent/40 bg-accent/12 px-3.5 text-left text-xs font-semibold text-white transition-colors hover:bg-accent/20"
             >
               <span className="flex items-center gap-2">
-                <Smartphone className="h-3.5 w-3.5 text-[#FF5C77]" />
+                <Smartphone className="h-3.5 w-3.5 text-accent" />
                 <span>Download APK Android</span>
               </span>
-              <Download className="h-3.5 w-3.5 text-[#FF8FA3]" />
+              <Download className="h-3.5 w-3.5 text-accent-soft" />
             </button>
           )}
         </div>

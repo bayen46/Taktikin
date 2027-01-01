@@ -231,11 +231,11 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#161920] shadow-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-white/10 bg-surface shadow-2xl">
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-white/8 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <QrCode className="h-5 w-5 text-[#FF5C77]" />
+            <QrCode className="h-5 w-5 text-accent" />
             <h2 className="font-display text-base font-semibold text-[#F4F5F7]">
               Kamera Eksternal (QR)
             </h2>
@@ -254,11 +254,11 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
 
         {/* Mode Switcher */}
         <div className="shrink-0 px-5 pt-4">
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#1E222B] p-1">
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-surface-elevated p-1">
             <button
               onClick={() => setTab('qr')}
               className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors ${
-                tab === 'qr' ? 'bg-[#FF5C77] text-white' : 'text-[#9AA0AD] hover:text-white'
+                tab === 'qr' ? 'bg-accent text-accent-ink' : 'text-[#9AA0AD] hover:text-white'
               }`}
             >
               <QrCode className="h-4 w-4" />
@@ -267,7 +267,7 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
             <button
               onClick={() => setTab('scan')}
               className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors ${
-                tab === 'scan' ? 'bg-[#FF5C77] text-white' : 'text-[#9AA0AD] hover:text-white'
+                tab === 'scan' ? 'bg-accent text-accent-ink' : 'text-[#9AA0AD] hover:text-white'
               }`}
             >
               <ScanLine className="h-4 w-4" />
@@ -281,7 +281,7 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
           {tab === 'qr' ? (
             <div className="space-y-4">
               {/* Broadcast toggle & live status */}
-              <div className="flex items-center justify-between rounded-xl border border-white/8 bg-[#1E222B] px-3.5 py-2.5">
+              <div className="flex items-center justify-between rounded-xl border border-white/8 bg-surface-elevated px-3.5 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F5F7]">
                     <span
@@ -300,8 +300,8 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
                   onClick={() => onSetBroadcasting(!isBroadcasting)}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
                     isBroadcasting
-                      ? 'bg-[#2A2F3A] text-white hover:bg-[#353B48]'
-                      : 'bg-[#FF5C77] text-white hover:bg-[#FF4262]'
+                      ? 'bg-surface-hover text-white hover:bg-[#353B48]'
+                      : 'bg-accent text-accent-ink hover:bg-accent-hover'
                   }`}
                 >
                   <Radio className="h-3.5 w-3.5" />
@@ -310,7 +310,7 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
               </div>
 
               {/* QR Display */}
-              <div className="flex flex-col items-center rounded-2xl border border-white/8 bg-[#0F1115] p-4">
+              <div className="flex flex-col items-center rounded-2xl border border-white/8 bg-canvas p-4">
                 <div className="overflow-hidden rounded-xl bg-white p-2 shadow-lg">
                   {qrDataUrl ? (
                     <img
@@ -332,14 +332,14 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
               </div>
 
               {/* Room Key */}
-              <div className="flex items-center justify-between rounded-xl border border-white/8 bg-[#1E222B] px-3.5 py-2.5 text-xs">
+              <div className="flex items-center justify-between rounded-xl border border-white/8 bg-surface-elevated px-3.5 py-2.5 text-xs">
                 <div className="min-w-0">
                   <span className="block text-[11px] text-[#9AA0AD]">Kode Ruang</span>
                   <span className="font-mono-num font-semibold text-white">{roomKey}</span>
                 </div>
                 <button
                   onClick={onRegenerateKey}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-[#FF8FA3] hover:bg-white/5 hover:text-white"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-accent-soft hover:bg-white/5 hover:text-white"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Baru
@@ -350,7 +350,7 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
               <div className="space-y-2">
                 <button
                   onClick={() => handleCopy(obsCleanUrl, 'obs')}
-                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#FF5C77] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#FF4262]"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
                 >
                   {copiedMode === 'obs' ? (
                     <Check className="h-4 w-4" />
@@ -364,7 +364,7 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => handleCopy(receiverUrl, 'normal')}
-                    className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[#1E222B] px-3 text-xs font-medium text-[#F4F5F7] hover:border-white/25"
+                    className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-white/25"
                   >
                     {copiedMode === 'normal' ? (
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -375,7 +375,7 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
                   </button>
                   <button
                     onClick={onOpenReceiverPreview}
-                    className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[#1E222B] px-3 text-xs font-medium text-[#F4F5F7] hover:border-white/25"
+                    className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-white/25"
                   >
                     <Camera className="h-3.5 w-3.5" />
                     Mode Penerima
@@ -403,7 +403,7 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
 
                 {/* Corner reticle */}
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="h-44 w-44 rounded-2xl border-2 border-[#FF5C77]/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]" />
+                  <div className="h-44 w-44 rounded-2xl border-2 border-accent/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]" />
                 </div>
 
                 {/* Flip camera button */}
@@ -411,7 +411,7 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
                   onClick={() =>
                     setScanFacing((prev) => (prev === 'environment' ? 'user' : 'environment'))
                   }
-                  className="absolute right-2.5 top-2.5 flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F1115]/75 text-white backdrop-blur-sm hover:bg-[#0F1115]"
+                  className="absolute right-2.5 top-2.5 flex h-9 w-9 items-center justify-center rounded-lg bg-canvas/75 text-white backdrop-blur-sm hover:bg-canvas"
                   aria-label="Balik kamera pemindai"
                 >
                   <SwitchCamera className="h-4 w-4" />
@@ -441,11 +441,11 @@ export const ExternalCameraModal: React.FC<ExternalCameraModalProps> = ({
                     value={manualInput}
                     onChange={(e) => setManualInput(e.target.value)}
                     placeholder="Contoh: ext-a1b2c3d4"
-                    className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0F1115] px-3 text-sm text-white focus:border-[#FF5C77] focus:outline-none"
+                    className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="min-h-[42px] shrink-0 rounded-xl bg-[#FF5C77] px-4 text-xs font-semibold text-white hover:bg-[#FF4262]"
+                    className="min-h-[42px] shrink-0 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
                   >
                     Hubungkan
                   </button>

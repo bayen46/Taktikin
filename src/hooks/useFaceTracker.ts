@@ -654,14 +654,20 @@ export function useFaceTracker(settings: TrackingSettings): FaceTrackerHandle {
               current.gazeX += (tGazeX - current.gazeX) * alpha;
               current.gazeY += (tGazeY - current.gazeY) * alpha;
 
-              // Draw lightweight landmarks overlay on preview canvas
+              // Draw lightweight landmarks overlay on preview canvas (cleared when hidden for capture privacy)
               const pCanvas = previewCanvasRef.current;
-              if (pCanvas && s.showCameraPreview) {
+              if (pCanvas) {
                 const pctx = pCanvas.getContext('2d');
                 if (pctx) {
                   pctx.clearRect(0, 0, pCanvas.width, pCanvas.height);
-                  if (s.showLandmarks) {
-                    pctx.fillStyle = '#FF5C77';
+                  if (s.showCameraPreview && s.showLandmarks) {
+                    const accentColor =
+                      typeof window !== 'undefined'
+                        ? getComputedStyle(document.documentElement)
+                            .getPropertyValue('--accent')
+                            .trim() || '#FF5C77'
+                        : '#FF5C77';
+                    pctx.fillStyle = accentColor;
                     for (let i = 0; i < PREVIEW_LANDMARKS.length; i++) {
                       const pt = lm[PREVIEW_LANDMARKS[i]];
                       if (!pt) continue;

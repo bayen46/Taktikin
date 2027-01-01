@@ -87,12 +87,12 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
       aria-label="Download APK Android"
     >
       <div
-        className="flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#161920] shadow-2xl sm:rounded-2xl"
+        className="flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-surface shadow-2xl sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-white/8 px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <Smartphone className="h-4 w-4 text-[#FF5C77]" />
+            <Smartphone className="h-4 w-4 text-accent" />
             <h2 className="font-display text-sm font-semibold text-[#F4F5F7]">
               Download Taktikin APK
             </h2>
@@ -108,7 +108,7 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
         </div>
 
         <div className="studio-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-          <div className="flex items-center gap-3.5 rounded-2xl border border-white/10 bg-[#1B1F27] p-3.5">
+          <div className="flex items-center gap-3.5 rounded-2xl border border-white/10 bg-surface-card p-3.5">
             <img
               src="/pwa-192x192.png"
               alt="Ikon Taktikin"
@@ -123,8 +123,8 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
           </div>
 
           {loading ? (
-            <div className="flex min-h-[84px] items-center justify-center gap-2 rounded-xl border border-white/8 bg-[#1B1F27] text-xs text-[#C8CDD8]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#FF5C77]" />
+            <div className="flex min-h-[84px] items-center justify-center gap-2 rounded-xl border border-white/8 bg-surface-card text-xs text-[#C8CDD8]">
+              <Loader2 className="h-4 w-4 animate-spin text-accent" />
               <span>Memeriksa ketersediaan file APK...</span>
             </div>
           ) : info.available && info.downloadUrl ? (
@@ -133,12 +133,12 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
                 href={info.downloadUrl}
                 download={info.fileName}
                 rel="noopener noreferrer"
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#FF5C77] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#FF4262] active:scale-[0.99]"
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover active:scale-[0.99]"
               >
                 <Download className="h-4 w-4" />
                 <span>Download APK Sekarang</span>
               </a>
-              <div className="rounded-xl border border-white/8 bg-[#1B1F27] p-3 text-[11px] leading-relaxed text-[#9AA0AD]">
+              <div className="rounded-xl border border-white/8 bg-surface-card p-3 text-[11px] leading-relaxed text-[#9AA0AD]">
                 <p className="font-semibold text-[#E4E7EC]">Cara pasang di HP Android:</p>
                 <ol className="mt-1.5 space-y-1">
                   <li>1. Ketuk file <strong>{info.fileName}</strong> setelah selesai diunduh.</li>
@@ -162,7 +162,7 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
                 <button
                   type="button"
                   onClick={() => void install()}
-                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#FF5C77] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#FF4262]"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
                 >
                   <Download className="h-4 w-4" />
                   <span>Pasang Cepat dari Browser (PWA)</span>
@@ -170,7 +170,7 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
               )}
 
               {isIOS && !isInstalled && (
-                <p className="rounded-xl border border-white/10 bg-[#1B1F27] p-3 text-[11px] leading-relaxed text-[#C8CDD8]">
+                <p className="rounded-xl border border-white/10 bg-surface-card p-3 text-[11px] leading-relaxed text-[#C8CDD8]">
                   Untuk pengguna iPhone / iPad, file APK tidak didukung. Ketuk tombol{' '}
                   <strong className="text-white">Bagikan</strong> di Safari lalu pilih{' '}
                   <strong className="text-white">Tambahkan ke Layar Utama</strong>.
@@ -180,7 +180,7 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
           )}
 
           {/* Optional direct APK link config */}
-          <div className="rounded-xl border border-white/8 bg-[#1B1F27]">
+          <div className="rounded-xl border border-white/8 bg-surface-card">
             <button
               type="button"
               onClick={() => setShowLinkConfig((v) => !v)}
@@ -211,7 +211,7 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="min-h-[40px] w-full rounded-lg border border-white/10 bg-[#0F1115] px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
+                  className="min-h-[40px] w-full rounded-lg border border-white/10 bg-canvas px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
                 />
                 {linkStatus.kind !== 'idle' && (
                   <p
@@ -226,7 +226,7 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
                 <div className="flex gap-2">
                   <button
                     type="submit"
-                    className="min-h-[36px] flex-1 rounded-lg bg-[#FF5C77] px-3 text-xs font-semibold text-white hover:bg-[#FF4262]"
+                    className="min-h-[36px] flex-1 rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
                   >
                     Simpan Link
                   </button>
@@ -239,7 +239,7 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({ onClose }) =
                         setLinkStatus({ kind: 'ok', message: 'Link kustom dihapus.' });
                         void refreshInfo();
                       }}
-                      className="min-h-[36px] rounded-lg border border-white/12 bg-[#14171E] px-3 text-xs font-medium text-[#C8CDD8] hover:text-white"
+                      className="min-h-[36px] rounded-lg border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#C8CDD8] hover:text-white"
                     >
                       Reset
                     </button>

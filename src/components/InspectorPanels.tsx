@@ -77,7 +77,7 @@ const SwatchRow: React.FC<SwatchRowProps> = ({ label, colors, value, onChange })
             onClick={() => onChange(c)}
             className={`h-8 w-8 rounded-lg border transition-transform active:scale-95 ${
               active
-                ? 'scale-105 border-white ring-2 ring-[#FF5C77]/70'
+                ? 'scale-105 border-white ring-2 ring-accent/70'
                 : 'border-white/15 hover:scale-105'
             }`}
             style={{ backgroundColor: c }}
@@ -135,8 +135,8 @@ export const AvatarPanel: React.FC<AvatarPanelProps> = ({
                 onClick={() => onSelectPreset(preset)}
                 className={`flex min-h-[52px] flex-col items-center justify-center rounded-xl border px-2 py-2 transition-colors ${
                   active
-                    ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                    : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                    ? 'border-accent bg-accent/12 text-white'
+                    : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
                 }`}
               >
                 <span className="text-sm font-semibold">{preset.name}</span>
@@ -161,7 +161,7 @@ export const AvatarPanel: React.FC<AvatarPanelProps> = ({
       </section>
 
       {/* Custom Character Name / Nickname */}
-      <section className="space-y-2 rounded-xl border border-white/10 bg-[#1B1F27] p-3.5">
+      <section className="space-y-2 rounded-xl border border-white/10 bg-surface-card p-3.5">
         <div className="flex items-center justify-between">
           <label
             htmlFor="avatar-custom-name"
@@ -196,7 +196,7 @@ export const AvatarPanel: React.FC<AvatarPanelProps> = ({
             }
           }}
           placeholder={`Contoh: ${displayFallback}`}
-          className="min-h-[42px] w-full rounded-xl border border-white/10 bg-[#0F1115] px-3 text-sm text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
+          className="min-h-[42px] w-full rounded-xl border border-white/10 bg-canvas px-3 text-sm text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
         />
         <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
           <span className="text-[#9AA0AD]">
@@ -206,7 +206,7 @@ export const AvatarPanel: React.FC<AvatarPanelProps> = ({
             <button
               type="button"
               onClick={() => onSyncHostName(avatar.name.trim())}
-              className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#FF8FA3] hover:text-white whitespace-nowrap"
+              className="inline-flex shrink-0 items-center gap-1 font-semibold text-accent-soft hover:text-white whitespace-nowrap"
             >
               <Sparkles className="h-3 w-3" />
               Pakai di AI
@@ -227,8 +227,8 @@ export const AvatarPanel: React.FC<AvatarPanelProps> = ({
               onClick={() => onChange({ hairStyle: item.id })}
               className={`min-h-[44px] rounded-xl border px-3 text-sm font-medium transition-colors whitespace-nowrap ${
                 avatar.hairStyle === item.id
-                  ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                  : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                  ? 'border-accent bg-accent/12 text-white'
+                  : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
               }`}
             >
               {item.label}
@@ -247,8 +247,8 @@ export const AvatarPanel: React.FC<AvatarPanelProps> = ({
               onClick={() => onChange({ eyeStyle: item.id })}
               className={`min-h-[44px] rounded-xl border px-2 text-sm font-medium transition-colors whitespace-nowrap ${
                 avatar.eyeStyle === item.id
-                  ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                  : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                  ? 'border-accent bg-accent/12 text-white'
+                  : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
               }`}
             >
               {item.label}
@@ -267,8 +267,8 @@ export const AvatarPanel: React.FC<AvatarPanelProps> = ({
               onClick={() => onChange({ accessory: item.id })}
               className={`min-h-[44px] rounded-xl border px-3 text-sm font-medium transition-colors whitespace-nowrap ${
                 avatar.accessory === item.id
-                  ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                  : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                  ? 'border-accent bg-accent/12 text-white'
+                  : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
               }`}
             >
               {item.label}
@@ -287,8 +287,8 @@ export const AvatarPanel: React.FC<AvatarPanelProps> = ({
               onClick={() => onChange({ outfit: item.id })}
               className={`min-h-[44px] rounded-xl border px-2 text-sm font-medium transition-colors whitespace-nowrap ${
                 avatar.outfit === item.id
-                  ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                  : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                  ? 'border-accent bg-accent/12 text-white'
+                  : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
               }`}
             >
               {item.label}
@@ -487,13 +487,13 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
                 onClick={() => onStartTracking(src.id)}
                 className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                   active
-                    ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                    : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                    ? 'border-accent bg-accent/12 text-white'
+                    : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
                 }`}
               >
                 <span
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                    active ? 'bg-[#FF5C77] text-white' : 'bg-white/6 text-[#9AA0AD]'
+                    active ? 'bg-accent text-accent-ink' : 'bg-white/6 text-[#9AA0AD]'
                   }`}
                 >
                   {src.icon}
@@ -510,14 +510,14 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
 
       {/* Live audio bar when mic active */}
       {isAudioActive && (
-        <section className="space-y-2 rounded-xl border border-white/8 bg-[#1E222B] p-3">
+        <section className="space-y-2 rounded-xl border border-white/8 bg-surface-elevated p-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-[#C8CDD8]">Level Mikrofon</span>
             <span className="font-mono-num text-[#9AA0AD]">{Math.round(audioLevel * 100)}%</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-white/10">
             <div
-              className="h-full bg-[#FF5C77] transition-[width] duration-75"
+              className="h-full bg-accent transition-[width] duration-75"
               style={{ width: `${Math.min(100, Math.round(audioLevel * 100))}%` }}
             />
           </div>
@@ -526,10 +526,10 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
 
       {/* Camera & mouth calibration controls */}
       {isCameraActive && (
-        <section className="space-y-3 rounded-xl border border-white/10 bg-[#1E222B] p-3.5">
+        <section className="space-y-3 rounded-xl border border-white/10 bg-surface-elevated p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F5F7]">
-              <Crosshair className="h-3.5 w-3.5 text-[#FF5C77]" />
+              <Crosshair className="h-3.5 w-3.5 text-accent" />
               <span>Kalibrasi Kamera &amp; Mulut</span>
             </div>
             {(isCalibrated || isMouthCalibrated) &&
@@ -553,7 +553,7 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
           </p>
 
           {/* Live camera mouth level bar */}
-          <div className="space-y-1.5 rounded-lg bg-[#14171E] p-2.5">
+          <div className="space-y-1.5 rounded-lg bg-surface-deep p-2.5">
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-medium text-[#C8CDD8]">Respon Mulut Kamera</span>
               <span className="font-mono-num text-[#9AA0AD]">
@@ -574,11 +574,11 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
               disabled={calibrationStatus === 'sampling_neutral'}
               className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
                 calibrationStatus === 'sampling_neutral'
-                  ? 'border-[#FF5C77] bg-[#FF5C77]/20 text-white'
-                  : 'border-[#FF5C77]/45 bg-[#FF5C77]/12 text-white hover:bg-[#FF5C77]/20'
+                  ? 'border-accent bg-accent/20 text-white'
+                  : 'border-accent/45 bg-accent/12 text-white hover:bg-accent/20'
               }`}
             >
-              <Crosshair className="h-3.5 w-3.5 shrink-0 text-[#FF5C77]" />
+              <Crosshair className="h-3.5 w-3.5 shrink-0 text-accent" />
               <span className="truncate">
                 {calibrationStatus === 'sampling_neutral' ? 'Menangkap...' : 'Kalibrasi Netral'}
               </span>
@@ -589,7 +589,7 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
               className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors ${
                 calibrationStatus === 'sampling_mouth_open'
                   ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                  : 'border-white/12 bg-[#14171E] text-[#F4F5F7] hover:border-white/25'
+                  : 'border-white/12 bg-surface-deep text-[#F4F5F7] hover:border-white/25'
               }`}
             >
               <Smile className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
@@ -604,7 +604,7 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={onResetCalibration}
-              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[#14171E] px-2.5 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-deep px-2.5 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Kalibrasi
@@ -615,7 +615,7 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
                 onUpdateSettings({ facingMode: next });
                 setTimeout(() => onStartTracking(activeSource), 50);
               }}
-              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[#14171E] px-2.5 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-deep px-2.5 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
             >
               <SwitchCamera className="h-3.5 w-3.5" />
               Balik Kamera
@@ -642,8 +642,8 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
                 onClick={() => onUpdateSettings({ resolution: r.id })}
                 className={`min-h-[40px] rounded-lg border px-2 text-xs font-medium transition-colors whitespace-nowrap ${
                   settings.resolution === r.id
-                    ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                    : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                    ? 'border-accent bg-accent/12 text-white'
+                    : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
                 }`}
               >
                 {r.label}
@@ -661,8 +661,8 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
                 onClick={() => onUpdateSettings({ targetFps: fps })}
                 className={`font-mono-num min-h-[40px] rounded-lg border px-2 text-xs font-medium transition-colors ${
                   settings.targetFps === fps
-                    ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                    : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                    ? 'border-accent bg-accent/12 text-white'
+                    : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
                 }`}
               >
                 {fps}
@@ -678,8 +678,8 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
               onClick={() => onUpdateSettings({ delegate: 'CPU' })}
               className={`min-h-[42px] rounded-lg border px-3 text-xs font-medium transition-colors ${
                 settings.delegate === 'CPU'
-                  ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                  : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                  ? 'border-accent bg-accent/12 text-white'
+                  : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
               }`}
             >
               CPU Stabil (Android 8+)
@@ -688,8 +688,8 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
               onClick={() => onUpdateSettings({ delegate: 'GPU' })}
               className={`min-h-[42px] rounded-lg border px-3 text-xs font-medium transition-colors ${
                 settings.delegate === 'GPU'
-                  ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                  : 'border-white/8 bg-[#1E222B] text-[#C8CDD8] hover:border-white/20'
+                  ? 'border-accent bg-accent/12 text-white'
+                  : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
               }`}
             >
               GPU Cepat (HP Baru)
@@ -787,14 +787,20 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
               onUpdateSettings({ antiStaticMotion: !(settings.antiStaticMotion !== false) }),
           },
           {
-            label: 'Auto PiP saat Menu Menutupi Avatar',
+            label: 'Auto PiP (Atas Aplikasi Lain & Saat Menu Dibuka)',
             checked: settings.autoPip,
             onToggle: () => onUpdateSettings({ autoPip: !settings.autoPip }),
           },
           {
-            label: 'Tampilkan Pratinjau Kamera',
-            checked: settings.showCameraPreview,
+            label: 'Mode Siluman (Sembunyikan Visual Deteksi Wajah)',
+            checked: !settings.showCameraPreview,
             onToggle: () => onUpdateSettings({ showCameraPreview: !settings.showCameraPreview }),
+          },
+          {
+            label: 'Auto Sembunyi saat Rekam & Screenshot',
+            checked: settings.facePrivacyShield !== false,
+            onToggle: () =>
+              onUpdateSettings({ facePrivacyShield: !(settings.facePrivacyShield !== false) }),
           },
           {
             label: 'Titik Pelacakan Wajah',
@@ -805,12 +811,12 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
           <button
             key={item.label}
             onClick={item.onToggle}
-            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-white/8 bg-[#1E222B] px-3.5 text-sm text-[#E2E5EC] transition-colors hover:border-white/20"
+            className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-surface-elevated px-3.5 py-2 text-left text-sm text-[#E2E5EC] transition-colors hover:border-white/20"
           >
             <span>{item.label}</span>
             <span
               className={`relative h-6 w-11 rounded-full transition-colors ${
-                item.checked ? 'bg-[#FF5C77]' : 'bg-white/15'
+                item.checked ? 'bg-accent' : 'bg-white/15'
               }`}
             >
               <span
@@ -1152,8 +1158,8 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
               }}
               className={`flex min-h-[48px] w-full items-center gap-2.5 rounded-xl border p-1.5 pr-2.5 text-left transition-colors ${
                 active
-                  ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                  : 'border-white/10 bg-[#1B1F27] text-[#C8CDD8] hover:border-white/25'
+                  ? 'border-accent bg-accent/12 text-white'
+                  : 'border-white/10 bg-surface-card text-[#C8CDD8] hover:border-white/25'
               }`}
             >
               <img
@@ -1171,7 +1177,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                 )}
               </div>
               {active && (
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FF5C77] text-white">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink">
                   <Check className="h-3 w-3" />
                 </span>
               )}
@@ -1190,8 +1196,8 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                 onClick={() => onChange({ preset: bg.id })}
                 className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-colors ${
                   active
-                    ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-                    : 'border-white/8 bg-[#1B1F27] text-[#C8CDD8] hover:border-white/20'
+                    ? 'border-accent bg-accent/12 text-white'
+                    : 'border-white/8 bg-surface-card text-[#C8CDD8] hover:border-white/20'
                 }`}
               >
                 <span
@@ -1216,7 +1222,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
         </div>
 
         {background.preset === 'custom' && (
-          <div className="flex items-center justify-between rounded-lg border border-white/10 bg-[#1B1F27] px-3 py-1.5">
+          <div className="flex items-center justify-between rounded-lg border border-white/10 bg-surface-card px-3 py-1.5">
             <span className="text-[11px] text-[#C8CDD8]">Warna Kustom</span>
             <label className="flex cursor-pointer items-center gap-2">
               <span className="font-mono-num text-[11px] text-[#9AA0AD]">
@@ -1236,7 +1242,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
       {/* Upload Latar Belakang & Latar Depan (Aksesoris) */}
       <section className="space-y-2">
         <div className="flex items-center gap-1.5">
-          <ImagePlus className="h-3.5 w-3.5 text-[#FF5C77]" />
+          <ImagePlus className="h-3.5 w-3.5 text-accent" />
           <h3 className="text-xs font-semibold text-[#C8CDD8]">Upload Latar & Aksesoris</h3>
         </div>
 
@@ -1245,8 +1251,8 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           <div
             className={`flex flex-col justify-between rounded-xl border p-2 transition-colors ${
               background.preset === 'custom_image' && customBgImage
-                ? 'border-[#FF5C77] bg-[#FF5C77]/10'
-                : 'border-white/10 bg-[#1B1F27]'
+                ? 'border-accent bg-accent/10'
+                : 'border-white/10 bg-surface-card'
             }`}
           >
             <button
@@ -1270,7 +1276,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                     className="h-full w-full object-cover"
                   />
                   {background.preset === 'custom_image' && (
-                    <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5C77] text-white">
+                    <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-accent-ink">
                       <Check className="h-2.5 w-2.5" />
                     </span>
                   )}
@@ -1296,7 +1302,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                 onClick={() => bgInputRef.current?.click()}
                 className="flex h-[30px] flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-[#252A35] px-2 text-[10px] font-medium text-[#E4E7EC] transition-colors hover:border-white/25 hover:text-white disabled:opacity-50"
               >
-                <Upload className="h-3 w-3 text-[#FF5C77]" />
+                <Upload className="h-3 w-3 text-accent" />
                 {uploadBusy === 'bg' ? 'Memuat...' : customBgImage ? 'Ganti' : 'Upload'}
               </button>
               {customBgImage && (
@@ -1320,8 +1326,8 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           <div
             className={`flex flex-col justify-between rounded-xl border p-2 transition-colors ${
               customFgImage && background.fgVisible
-                ? 'border-[#FF5C77] bg-[#FF5C77]/10'
-                : 'border-white/10 bg-[#1B1F27]'
+                ? 'border-accent bg-accent/10'
+                : 'border-white/10 bg-surface-card'
             }`}
           >
             <button
@@ -1345,7 +1351,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                   }`}
                 />
               ) : (
-                <span className="flex flex-col items-center gap-0.5 rounded bg-[#0F1115]/75 px-2 py-1 text-[10px] text-[#C8CDD8] group-hover:text-white">
+                <span className="flex flex-col items-center gap-0.5 rounded bg-canvas/75 px-2 py-1 text-[10px] text-[#C8CDD8] group-hover:text-white">
                   <Upload className="h-3.5 w-3.5" />
                   Pilih PNG
                 </span>
@@ -1370,7 +1376,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                 onClick={() => fgInputRef.current?.click()}
                 className="flex h-[30px] flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-[#252A35] px-2 text-[10px] font-medium text-[#E4E7EC] transition-colors hover:border-white/25 hover:text-white disabled:opacity-50"
               >
-                <Upload className="h-3 w-3 text-[#FF5C77]" />
+                <Upload className="h-3 w-3 text-accent" />
                 {uploadBusy === 'fg' ? 'Memuat...' : customFgImage ? 'Ganti' : 'Upload'}
               </button>
               {customFgImage && (
@@ -1422,10 +1428,10 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
       </section>
 
       {/* Posisi Lapisan: Perbesar, Geser, Putar (Tab Belakang / Depan) */}
-      <section className="space-y-3 rounded-xl border border-white/10 bg-[#1B1F27] p-3">
+      <section className="space-y-3 rounded-xl border border-white/10 bg-surface-card p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Layers className="h-3.5 w-3.5 text-[#FF5C77]" />
+            <Layers className="h-3.5 w-3.5 text-accent" />
             <h3 className="text-xs font-semibold text-[#F4F5F7]">Posisi</h3>
           </div>
 
@@ -1434,7 +1440,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
               type="button"
               onClick={() => setLayerTab('bg')}
               className={`relative rounded-md px-2.5 py-1 text-[10px] font-semibold transition-colors ${
-                isBgTab ? 'bg-[#FF5C77] text-white' : 'text-[#9AA0AD] hover:text-white'
+                isBgTab ? 'bg-accent text-accent-ink' : 'text-[#9AA0AD] hover:text-white'
               }`}
             >
               Belakang
@@ -1449,7 +1455,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
               type="button"
               onClick={() => setLayerTab('fg')}
               className={`rounded-md px-2.5 py-1 text-[10px] font-semibold transition-colors ${
-                !isBgTab ? 'bg-[#FF5C77] text-white' : 'text-[#9AA0AD] hover:text-white'
+                !isBgTab ? 'bg-accent text-accent-ink' : 'text-[#9AA0AD] hover:text-white'
               }`}
             >
               Depan
@@ -1462,14 +1468,14 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           <div
             className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
               isEditingBgPos
-                ? 'border-[#FF5C77]/50 bg-[#FF5C77]/10'
-                : 'border-white/8 bg-[#14171F]'
+                ? 'border-accent/50 bg-accent/10'
+                : 'border-white/8 bg-surface-deep'
             }`}
           >
             <span className="flex min-w-0 items-center gap-1.5 text-[10px] font-medium">
               {isEditingBgPos ? (
                 <>
-                  <Pencil className="h-3 w-3 shrink-0 text-[#FF8FA3]" />
+                  <Pencil className="h-3 w-3 shrink-0 text-accent-soft" />
                   <span className="truncate text-[#FFD0D8]">Mode edit aktif</span>
                 </>
               ) : bgSavedNotice ? (
@@ -1509,7 +1515,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveEditBgPos}
-                    className="flex h-[26px] items-center gap-1 rounded-md bg-[#FF5C77] px-2.5 text-[10px] font-semibold text-white transition-colors hover:bg-[#FF4262]"
+                    className="flex h-[26px] items-center gap-1 rounded-md bg-accent px-2.5 text-[10px] font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
                   >
                     <Save className="h-2.5 w-2.5" />
                     Simpan
@@ -1519,9 +1525,9 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleStartEditBgPos}
-                  className="flex h-[26px] items-center gap-1 rounded-md border border-white/12 bg-[#252A35] px-2.5 text-[10px] font-semibold text-[#F4F5F7] transition-colors hover:border-[#FF5C77]/60 hover:bg-[#FF5C77]/15"
+                  className="flex h-[26px] items-center gap-1 rounded-md border border-white/12 bg-[#252A35] px-2.5 text-[10px] font-semibold text-[#F4F5F7] transition-colors hover:border-accent/60 hover:bg-accent/15"
                 >
-                  <Pencil className="h-2.5 w-2.5 text-[#FF5C77]" />
+                  <Pencil className="h-2.5 w-2.5 text-accent" />
                   Edit
                 </button>
               )}
@@ -1559,7 +1565,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           <label className="block space-y-1">
             <span className="flex items-center justify-between text-[11px]">
               <span className="flex items-center gap-1.5 text-[#C8CDD8]">
-                <ZoomIn className="h-3 w-3 text-[#FF5C77]" />
+                <ZoomIn className="h-3 w-3 text-accent" />
                 Perbesar
               </span>
               <span className="font-mono-num text-[#9AA0AD]">{Math.round(scaleVal * 100)}%</span>
@@ -1580,7 +1586,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           <label className="block space-y-1">
             <span className="flex items-center justify-between text-[11px]">
               <span className="flex items-center gap-1.5 text-[#C8CDD8]">
-                <MoveHorizontal className="h-3 w-3 text-[#FF5C77]" />
+                <MoveHorizontal className="h-3 w-3 text-accent" />
                 Geser Kiri / Kanan
               </span>
               <span className="font-mono-num text-[#9AA0AD]">
@@ -1603,7 +1609,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           <label className="block space-y-1">
             <span className="flex items-center justify-between text-[11px]">
               <span className="flex items-center gap-1.5 text-[#C8CDD8]">
-                <MoveVertical className="h-3 w-3 text-[#FF5C77]" />
+                <MoveVertical className="h-3 w-3 text-accent" />
                 Geser Atas / Bawah
               </span>
               <span className="font-mono-num text-[#9AA0AD]">
@@ -1627,7 +1633,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
             <label className="block space-y-1">
               <span className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5 text-[#C8CDD8]">
-                  <RotateCw className="h-3 w-3 text-[#FF5C77]" />
+                  <RotateCw className="h-3 w-3 text-accent" />
                   Putar
                 </span>
                 <span className="font-mono-num text-[#9AA0AD]">
@@ -1656,7 +1662,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                     onClick={() => handleTransformChange('rotation', deg)}
                     className={`min-h-[28px] rounded-md border font-mono-num text-[10px] font-medium transition-colors ${
                       active
-                        ? 'border-[#FF5C77] bg-[#FF5C77]/15 text-white'
+                        ? 'border-accent bg-accent/15 text-white'
                         : 'border-white/8 bg-[#252A35] text-[#C8CDD8] hover:border-white/20 hover:text-white'
                     }`}
                   >
@@ -1685,7 +1691,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                 onClick={() => onChange({ fgChromaEnabled: !fgChromaEnabled })}
                 className={`min-h-[28px] shrink-0 rounded-lg border px-2.5 text-[10px] font-semibold transition-colors ${
                   fgChromaEnabled
-                    ? 'border-[#FF5C77] bg-[#FF5C77] text-white'
+                    ? 'border-accent bg-accent text-accent-ink'
                     : 'border-white/12 bg-[#252A35] text-[#C8CDD8] hover:border-white/25 hover:text-white'
                 }`}
               >
@@ -1716,7 +1722,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                         }}
                         className={`flex h-[28px] items-center gap-1.5 rounded-md border px-2 text-[10px] font-medium transition-colors ${
                           active
-                            ? 'border-[#FF5C77] bg-[#FF5C77]/15 text-white'
+                            ? 'border-accent bg-accent/15 text-white'
                             : 'border-white/10 bg-[#252A35] text-[#C8CDD8] hover:border-white/25'
                         }`}
                       >
@@ -1755,7 +1761,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
                       onClick={() => setPickingChroma((v) => !v)}
                       className={`flex h-[28px] items-center gap-1 rounded-md border px-2 text-[10px] font-medium transition-colors ${
                         pickingChroma
-                          ? 'border-[#FF5C77] bg-[#FF5C77] text-white'
+                          ? 'border-accent bg-accent text-accent-ink'
                           : 'border-white/10 bg-[#252A35] text-[#E4E7EC] hover:border-white/25'
                       }`}
                       title="Ketuk warna pada gambar aksesoris"
@@ -1768,8 +1774,8 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
 
                 {/* Inline tap-to-sample preview when Pipet active */}
                 {pickingChroma && customFgImage && (
-                  <div className="space-y-1 rounded-lg border border-[#FF5C77]/60 bg-[#12151B] p-2">
-                    <p className="text-center text-[10px] font-medium text-[#FFB0BF]">
+                  <div className="space-y-1 rounded-lg border border-accent/60 bg-[#12151B] p-2">
+                    <p className="text-center text-[10px] font-medium text-accent-pale">
                       Ketuk bagian latar pada gambar yang ingin dihapus
                     </p>
                     <div className="flex h-32 w-full items-center justify-center overflow-hidden rounded-md bg-checkerboard">
@@ -1872,9 +1878,9 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           <button
             type="button"
             onClick={onSnapshot}
-            className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-[#1B1F27] px-2.5 text-[11px] font-semibold text-[#F4F5F7] transition-colors hover:border-white/25 hover:bg-white/8"
+            className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-surface-card px-2.5 text-[11px] font-semibold text-[#F4F5F7] transition-colors hover:border-white/25 hover:bg-white/8"
           >
-            <Download className="h-3.5 w-3.5 shrink-0 text-[#FF5C77]" />
+            <Download className="h-3.5 w-3.5 shrink-0 text-accent" />
             <span className="truncate">Simpan PNG</span>
           </button>
           <button
@@ -1883,7 +1889,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
             className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
               isRecording
                 ? 'bg-red-600 text-white hover:bg-red-500'
-                : 'border border-white/10 bg-[#1B1F27] text-[#F4F5F7] hover:border-white/25 hover:bg-white/8'
+                : 'border border-white/10 bg-surface-card text-[#F4F5F7] hover:border-white/25 hover:bg-white/8'
             }`}
           >
             {isRecording ? (
@@ -1893,7 +1899,7 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
               </>
             ) : (
               <>
-                <Circle className="h-3 w-3 shrink-0 fill-[#FF5C77] text-[#FF5C77]" />
+                <Circle className="h-3 w-3 shrink-0 fill-accent text-accent" />
                 <span className="truncate">Rekam Video</span>
               </>
             )}
@@ -1910,12 +1916,12 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           onClick={onOpenExtCam}
           className={`flex min-h-[44px] w-full items-center justify-between rounded-xl border px-3 text-left transition-colors ${
             isExtCamBroadcasting
-              ? 'border-[#FF5C77] bg-[#FF5C77]/12 text-white'
-              : 'border-white/10 bg-[#1B1F27] text-[#F4F5F7] hover:border-white/25 hover:bg-white/8'
+              ? 'border-accent bg-accent/12 text-white'
+              : 'border-white/10 bg-surface-card text-[#F4F5F7] hover:border-white/25 hover:bg-white/8'
           }`}
         >
           <span className="flex items-center gap-2.5">
-            <QrCode className="h-4 w-4 shrink-0 text-[#FF5C77]" />
+            <QrCode className="h-4 w-4 shrink-0 text-accent" />
             <span>
               <span className="block text-[11px] font-semibold leading-tight">
                 Tampilkan / Scan QR
@@ -1937,9 +1943,9 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           <button
             type="button"
             onClick={onOpenDownloadApk}
-            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[#FF5C77]/45 bg-[#FF5C77]/12 px-3 text-xs font-semibold text-white transition-colors hover:bg-[#FF5C77]/20 active:scale-[0.99]"
+            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-accent/45 bg-accent/12 px-3 text-xs font-semibold text-white transition-colors hover:bg-accent/20 active:scale-[0.99]"
           >
-            <Smartphone className="h-3.5 w-3.5 text-[#FF5C77]" />
+            <Smartphone className="h-3.5 w-3.5 text-accent" />
             <span>Download APK Android</span>
           </button>
         )}
