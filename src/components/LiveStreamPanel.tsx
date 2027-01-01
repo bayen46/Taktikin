@@ -360,37 +360,62 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
 
   return (
     <div className="space-y-5 pb-4">
-      {/* 1. Mode Switcher: Mode AI vs Mode Human */}
-      <section className="space-y-2">
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#1E222B] p-1">
+      {/* 1. Mode Switcher: Mode AI vs Mode Human (Ringkas & Responsif) */}
+      <section className="flex items-center justify-between gap-3 px-0.5">
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-semibold text-[#F4F5F7]">
+            {liveMode === 'ai' ? 'Mode AI' : 'Mode Human'}
+          </div>
+          <p className="truncate text-[11px] text-[#9AA0AD]">
+            {liveMode === 'ai'
+              ? 'AI balas komentar & gift otomatis'
+              : 'Bicara langsung via kamera & mic'}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
           <button
+            type="button"
             onClick={() => onChangeMode('ai')}
-            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+            aria-pressed={liveMode === 'ai'}
+            aria-label="Mode AI"
+            title="Mode AI (Auto-balas & suara AI)"
+            className={`relative flex h-11 w-11 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
               liveMode === 'ai'
-                ? 'bg-[#FF5C77] text-white shadow-sm'
-                : 'text-[#9AA0AD] hover:text-white'
+                ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
+                : 'border-white/25 bg-[#0F1115]/40 text-[#9AA0AD] hover:bg-[#0F1115]/60 hover:text-white'
             }`}
           >
-            <Bot className="h-4 w-4 shrink-0" />
-            <span>Mode AI</span>
+            <Bot className="h-5 w-5" />
+            {liveMode === 'ai' && (
+              <span
+                className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5C77] ring-2 ring-[#0F1115]/70"
+                aria-hidden="true"
+              />
+            )}
           </button>
+
           <button
+            type="button"
             onClick={() => onChangeMode('human')}
-            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+            aria-pressed={liveMode === 'human'}
+            aria-label="Mode Human"
+            title="Mode Human (Host bicara langsung)"
+            className={`relative flex h-11 w-11 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
               liveMode === 'human'
-                ? 'bg-[#FF5C77] text-white shadow-sm'
-                : 'text-[#9AA0AD] hover:text-white'
+                ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
+                : 'border-white/25 bg-[#0F1115]/40 text-[#9AA0AD] hover:bg-[#0F1115]/60 hover:text-white'
             }`}
           >
-            <UserRound className="h-4 w-4 shrink-0" />
-            <span>Mode Human</span>
+            <UserRound className="h-5 w-5" />
+            {liveMode === 'human' && (
+              <span
+                className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5C77] ring-2 ring-[#0F1115]/70"
+                aria-hidden="true"
+              />
+            )}
           </button>
         </div>
-        <p className="text-xs leading-relaxed text-[#9AA0AD]">
-          {liveMode === 'ai'
-            ? 'AI otomatis membaca komentar, gift, follow, dan interaksi penonton lalu menjawab dengan suara & ekspresi avatar.'
-            : 'Anda berbicara langsung memakai kamera & mikrofon. Feed komentar dan alert gift tetap tampil untuk dibaca manual.'}
-        </p>
       </section>
 
       {/* 2. Koneksi Langsung TikTok via Username */}

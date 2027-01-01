@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Bot,
   Camera,
   CameraOff,
   ChevronLeft,
@@ -229,6 +230,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   const showBrowserApkMenu = !isNativeApk();
   const [showExpressionMenu, setShowExpressionMenu] = useState(false);
   const [showQuickSpeakMenu, setShowQuickSpeakMenu] = useState(false);
+  const [showModeMenu, setShowModeMenu] = useState(false);
   const [stageQuickSpeakText, setStageQuickSpeakText] = useState('');
   const [mobileEdgeDockOpen, setMobileEdgeDockOpen] = useState(false);
   const isAndroidEdgeMode = isNativeApk();
@@ -250,13 +252,13 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     }, 4000);
   }, [clearEdgeDockTimer]);
 
-  // Auto-hide the two floating buttons back to the right edge after inactivity (mobile/Android)
+  // Auto-hide floating buttons back to the right edge after inactivity (mobile/Android)
   useEffect(() => {
     if (!mobileEdgeDockOpen) {
       clearEdgeDockTimer();
       return;
     }
-    if (showExpressionMenu || showQuickSpeakMenu) {
+    if (showExpressionMenu || showQuickSpeakMenu || showModeMenu) {
       clearEdgeDockTimer();
       return;
     }
@@ -266,12 +268,13 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     mobileEdgeDockOpen,
     showExpressionMenu,
     showQuickSpeakMenu,
+    showModeMenu,
     clearEdgeDockTimer,
     scheduleEdgeDockHide,
   ]);
 
   useEffect(() => {
-    if (!showExpressionMenu && !showQuickSpeakMenu && !mobileEdgeDockOpen) return;
+    if (!showExpressionMenu && !showQuickSpeakMenu && !showModeMenu && !mobileEdgeDockOpen) return;
     const onPointerDown = (e: PointerEvent) => {
       if (
         floatingMenuRef.current &&
@@ -279,6 +282,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       ) {
         setShowExpressionMenu(false);
         setShowQuickSpeakMenu(false);
+        setShowModeMenu(false);
         setMobileEdgeDockOpen(false);
       }
     };
@@ -286,6 +290,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       if (e.key === 'Escape') {
         setShowExpressionMenu(false);
         setShowQuickSpeakMenu(false);
+        setShowModeMenu(false);
         setMobileEdgeDockOpen(false);
       }
     };
@@ -295,7 +300,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [showExpressionMenu, showQuickSpeakMenu, mobileEdgeDockOpen]);
+  }, [showExpressionMenu, showQuickSpeakMenu, showModeMenu, mobileEdgeDockOpen]);
   const [extCamKey, setExtCamKey] = useState<string>(() => {
     const p = getInitialUrlParams();
     if (p.extCamKey && p.role === 'sender') return p.extCamKey;
@@ -1040,11 +1045,13 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               onOpenExtCam={() => setShowExtCamModal(true)}
             />
 
-            {/* Round frosted-glass Bicara Cepat & Ekspresi floating buttons & popovers
+            {/* Round frosted-glass Mode, Bicara Cepat & Ekspresi floating buttons & popovers
                 (Auto-hides to right edge when unused on mobile web & Android APK only) */}
             {!isFullscreen && (() => {
-              const dockVisible = mobileEdgeDockOpen || showQuickSpeakMenu || showExpressionMenu;
-              const hasActiveState = live.isSpeaking || expression !== 'neutral';
+              const dockVisible =
+                mobileEdgeDockOpen || showModeMenu || showQuickSpeakMenu || showExpressionMenu;
+              const hasActiveState =
+                liveMode === 'ai' || live.isSpeaking || expression !== 'neutral';
               return (
                 <div
                   ref={floatingMenuRef}
@@ -1052,6 +1059,60 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                     isAndroidEdgeMode ? 'right-0' : 'right-0 lg:right-3'
                   }`}
                 >
+                  {showModeMenu && (
+                    <div
+                      role="menu"
+                      aria-label="Pilih mode siaran"
+                      className={`w-[196px] rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl ${
+                        isAndroidEdgeMode ? 'mr-3' : 'mr-3 lg:mr-0'
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between px-1">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+                          Mode Live
+                        </span>
+                        <span className="text-[10px] text-[#FF8FA3]">
+                          {liveMode === 'ai' ? 'AI' : 'Human'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={liveMode === 'ai'}
+                          onClick={() => {
+                            setLiveMode('ai');
+                            setShowModeMenu(false);
+                          }}
+                          className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-2 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
+                            liveMode === 'ai'
+                              ? 'bg-[#FF5C77] text-white shadow-sm'
+                              : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
+                          }`}
+                        >
+                          <Bot className="h-3.5 w-3.5 shrink-0" />
+                          <span>Mode AI</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={liveMode === 'human'}
+                          onClick={() => {
+                            setLiveMode('human');
+                            setShowModeMenu(false);
+                          }}
+                          className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-2 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
+                            liveMode === 'human'
+                              ? 'bg-[#FF5C77] text-white shadow-sm'
+                              : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
+                          }`}
+                        >
+                          <UserRound className="h-3.5 w-3.5 shrink-0" />
+                          <span>Human</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {showQuickSpeakMenu && (
                     <div
                       role="menu"
@@ -1251,6 +1312,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         if (startX !== null && endX !== null && endX - startX > 28) {
                           setShowExpressionMenu(false);
                           setShowQuickSpeakMenu(false);
+                          setShowModeMenu(false);
                           setMobileEdgeDockOpen(false);
                         }
                       }}
@@ -1268,6 +1330,37 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         type="button"
                         onClick={() => {
                           setMobileEdgeDockOpen(true);
+                          setShowQuickSpeakMenu(false);
+                          setShowExpressionMenu(false);
+                          setShowModeMenu((prev) => !prev);
+                        }}
+                        aria-expanded={showModeMenu}
+                        aria-label="Mode Live"
+                        title={`Mode Live: ${liveMode === 'ai' ? 'Mode AI' : 'Mode Human'}`}
+                        className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
+                          showModeMenu || liveMode === 'ai'
+                            ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
+                            : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7] hover:bg-[#0F1115]/60'
+                        }`}
+                      >
+                        {liveMode === 'ai' ? (
+                          <Bot className="h-5 w-5" />
+                        ) : (
+                          <UserRound className="h-5 w-5" />
+                        )}
+                        <span
+                          className={`absolute right-2 top-2 h-2 w-2 rounded-full ring-2 ring-[#0F1115]/70 ${
+                            liveMode === 'ai' ? 'bg-[#FF5C77]' : 'bg-emerald-400'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileEdgeDockOpen(true);
+                          setShowModeMenu(false);
                           setShowExpressionMenu(false);
                           setShowQuickSpeakMenu((prev) => !prev);
                         }}
@@ -1293,6 +1386,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         type="button"
                         onClick={() => {
                           setMobileEdgeDockOpen(true);
+                          setShowModeMenu(false);
                           setShowQuickSpeakMenu(false);
                           setShowExpressionMenu((prev) => !prev);
                         }}
@@ -1318,6 +1412,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                       <button
                         type="button"
                         onClick={() => {
+                          setShowModeMenu(false);
                           setShowExpressionMenu(false);
                           setShowQuickSpeakMenu(false);
                           setMobileEdgeDockOpen(false);
