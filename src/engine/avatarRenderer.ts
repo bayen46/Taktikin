@@ -10,6 +10,18 @@ export interface PhysicsState {
   earRightAngle: number;
   earRightV: number;
   breathPhase: number;
+  idleTime: number;
+  idleWeight: number;
+  prevPoseSig: number;
+  saccadeTimer: number;
+  saccadeX: number;
+  saccadeY: number;
+  saccadeTargetX: number;
+  saccadeTargetY: number;
+  microGestureTimer: number;
+  microGestureType: 'none' | 'tilt' | 'nod' | 'glance';
+  microGestureAge: number;
+  microGestureDir: number;
   prevYaw: number;
   prevPitch: number;
   prevRoll: number;
@@ -28,6 +40,18 @@ export function createPhysicsState(): PhysicsState {
     earRightAngle: 0,
     earRightV: 0,
     breathPhase: 0,
+    idleTime: 0,
+    idleWeight: 1,
+    prevPoseSig: 0,
+    saccadeTimer: 1.6 + Math.random() * 1.8,
+    saccadeX: 0,
+    saccadeY: 0,
+    saccadeTargetX: 0,
+    saccadeTargetY: 0,
+    microGestureTimer: 3.5 + Math.random() * 3.0,
+    microGestureType: 'none',
+    microGestureAge: 0,
+    microGestureDir: 1,
     prevYaw: 0,
     prevPitch: 0,
     prevRoll: 0,
@@ -93,10 +117,63 @@ export function stepPhysics(
   physics: PhysicsState,
   tracking: TrackingState,
   dt: number,
-  autoBlink: boolean
+  autoBlink: boolean,
+  antiStatic: boolean = true
 ) {
   const safeDt = clamp(dt, 0.001, 0.05);
   physics.breathPhase += safeDt * 1.9;
+  physics.idleTime += safeDt;
+
+  // Measure incoming pose activity so idle micro-motion eases down when user moves actively
+  // and gently takes over whenever the host pauses or stays still
+  const poseSig =
+    tracking.headYaw * 1.4 +
+    tracking.headPitch * 1.4 +
+    tracking.headRoll * 1.2 +
+    tracking.mouthOpen * 1.8 +
+    tracking.gazeX * 0.7;
+  const poseVelocity = Math.abs(poseSig - physics.prevPoseSig) / safeDt;
+  physics.prevPoseSig = poseSig;
+
+  if (antiStatic) {
+    const targetWeight = poseVelocity > 0.35 ? 0.2 : 1.0;
+    const rate = targetWeight < physics.idleWeight ? safeDt * 3.2 : safeDt * 0.9;
+    physics.idleWeight += (targetWeight - physics.idleWeight) * clamp(rate, 0, 1);
+
+    // Subtle human eye saccades (tiny natural focus shifts, never robotic)
+    physics.saccadeTimer -= safeDt;
+    if (physics.saccadeTimer <= 0) {
+      physics.saccadeTimer = 1.6 + Math.random() * 2.6;
+      physics.saccadeTargetX = (Math.random() - 0.5) * 0.34;
+      physics.saccadeTargetY = (Math.random() - 0.5) * 0.18;
+    }
+    const sacFollow = clamp(safeDt * 10, 0, 1);
+    physics.saccadeX += (physics.saccadeTargetX - physics.saccadeX) * sacFollow;
+    physics.saccadeY += (physics.saccadeTargetY - physics.saccadeY) * sacFollow;
+
+    // Periodic gentle idle micro-gestures when quiet so stream never appears frozen
+    if (physics.microGestureType === 'none') {
+      physics.microGestureTimer -= safeDt * (0.45 + physics.idleWeight * 0.55);
+      if (physics.microGestureTimer <= 0) {
+        const types: ('tilt' | 'nod' | 'glance')[] = ['tilt', 'nod', 'glance'];
+        physics.microGestureType = types[Math.floor(Math.random() * types.length)];
+        physics.microGestureAge = 0;
+        physics.microGestureDir = Math.random() < 0.5 ? -1 : 1;
+        physics.microGestureTimer = 4.2 + Math.random() * 4.0;
+      }
+    } else {
+      physics.microGestureAge += safeDt;
+      if (physics.microGestureAge >= 2.2) {
+        physics.microGestureType = 'none';
+        physics.microGestureAge = 0;
+      }
+    }
+  } else {
+    physics.idleWeight = 0;
+    physics.saccadeX = 0;
+    physics.saccadeY = 0;
+    physics.microGestureType = 'none';
+  }
 
   // Head velocity drives secondary spring motion
   const dyaw = (tracking.headYaw - physics.prevYaw) / safeDt;
@@ -107,9 +184,16 @@ export function stepPhysics(
   physics.prevPitch = tracking.headPitch;
   physics.prevRoll = tracking.headRoll;
 
-  // Hair spring
-  const targetHairX = clamp(-tracking.headYaw * 0.45 - droll * 0.04, -1.2, 1.2);
-  const targetHairY = clamp(-tracking.headPitch * 0.25, -0.8, 0.8);
+  // Hair spring + gentle ambient breeze ripple when antiStatic is active
+  const hairBreezeX = antiStatic
+    ? (Math.sin(physics.idleTime * 1.17) * 0.09 + Math.cos(physics.idleTime * 0.63) * 0.06) *
+      (0.45 + physics.idleWeight * 0.55)
+    : 0;
+  const hairBreezeY = antiStatic
+    ? Math.sin(physics.idleTime * 1.41 + 0.7) * 0.05 * (0.45 + physics.idleWeight * 0.55)
+    : 0;
+  const targetHairX = clamp(-tracking.headYaw * 0.45 - droll * 0.04 + hairBreezeX, -1.2, 1.2);
+  const targetHairY = clamp(-tracking.headPitch * 0.25 + hairBreezeY, -0.8, 0.8);
   const hairK = 52;
   const hairDamp = 6.2;
 
@@ -121,8 +205,11 @@ export function stepPhysics(
   physics.hairVy += ay * safeDt;
   physics.hairY = clamp(physics.hairY + physics.hairVy * safeDt, -1.0, 1.0);
 
-  // Ear spring
-  const earTarget = clamp(-droll * 0.06 - dyaw * 0.03, -0.45, 0.45);
+  // Ear spring + subtle ear twitch
+  const earIdleTwitch = antiStatic
+    ? Math.sin(physics.idleTime * 0.87) * 0.03 * physics.idleWeight
+    : 0;
+  const earTarget = clamp(-droll * 0.06 - dyaw * 0.03 + earIdleTwitch, -0.45, 0.45);
   const earK = 80;
   const earDamp = 7.5;
   physics.earLeftV += ((earTarget - physics.earLeftAngle) * earK - physics.earLeftV * earDamp) * safeDt;
@@ -337,7 +424,8 @@ export function renderAvatarFrame(
   backgroundColor: string | null,
   backgroundImageUrl?: string | null,
   backgroundTransform?: BackgroundTransform,
-  foregroundOverlay?: ForegroundOverlay
+  foregroundOverlay?: ForegroundOverlay,
+  antiStatic: boolean = true
 ) {
   ctx.clearRect(0, 0, width, height);
 
@@ -426,15 +514,87 @@ export function renderAvatarFrame(
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
     }
+
+    // Subtle non-repeating ambient studio bokeh on non-chroma backgrounds so large areas never stay pixel-frozen
+    const normalizedBgHex = backgroundColor.trim().toUpperCase();
+    const isChromaBg = normalizedBgHex === '#00B140' || normalizedBgHex === '#0047BB';
+    if (antiStatic && !isChromaBg) {
+      const t = physics.idleTime;
+      const isLightBg = normalizedBgHex === '#ECEFF4';
+      const minDim = Math.min(width, height);
+      ctx.save();
+      for (let i = 0; i < 6; i++) {
+        const speed = 0.14 + i * 0.047;
+        const bx = width * (0.5 + 0.42 * Math.sin(t * speed + i * 1.37));
+        const by = height * (0.48 + 0.38 * Math.cos(t * (speed * 0.83) + i * 2.11));
+        const br = minDim * (0.045 + (i % 3) * 0.028);
+        const alpha = (isLightBg ? 0.075 : 0.065) * (0.65 + 0.35 * Math.sin(t * 0.9 + i));
+        const orb = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+        if (isLightBg) {
+          orb.addColorStop(0, `rgba(255, 92, 119, ${alpha.toFixed(3)})`);
+          orb.addColorStop(1, 'rgba(255, 92, 119, 0)');
+        } else {
+          const tint = i % 2 === 0 ? '255, 92, 119' : '110, 168, 254';
+          orb.addColorStop(0, `rgba(${tint}, ${alpha.toFixed(3)})`);
+          orb.addColorStop(1, `rgba(${tint}, 0)`);
+        }
+        ctx.fillStyle = orb;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   const baseUnit = Math.min(width, height) / 480;
   const s = baseUnit * (config.scale || 1);
   const breath = Math.sin(physics.breathPhase);
 
-  const yaw = clamp(tracking.headYaw, -1, 1);
-  const pitch = clamp(tracking.headPitch, -1, 1);
-  const roll = clamp(tracking.headRoll, -0.6, 0.6);
+  // Organic non-repeating anti-static motion (irrational frequency ratios avoid GIF-loop flags)
+  let idleYaw = 0;
+  let idlePitch = 0;
+  let idleRoll = 0;
+  let idlePosX = 0;
+  let idlePosY = 0;
+  let idleGazeX = 0;
+  let idleGazeY = 0;
+  let idleSmile = 0;
+
+  if (antiStatic) {
+    const t = physics.idleTime;
+    const w = physics.idleWeight;
+    idleYaw =
+      (Math.sin(t * 0.43) * 0.055 + Math.cos(t * 0.71 + 0.8) * 0.035) * w;
+    idlePitch =
+      (Math.sin(t * 0.59 + 0.4) * 0.04 + Math.cos(t * 0.29) * 0.022) * w;
+    idleRoll =
+      (Math.sin(t * 0.37 + 1.2) * 0.032 + Math.sin(t * 0.83) * 0.016) * w;
+    idlePosX = Math.sin(t * 0.31 + 0.5) * 0.05 * w;
+    idlePosY = Math.sin(t * 0.53) * 0.04 * w;
+    idleGazeX = physics.saccadeX * (0.45 + 0.55 * w);
+    idleGazeY = physics.saccadeY * (0.45 + 0.55 * w);
+    idleSmile = Math.max(0, Math.sin(t * 0.33 + 0.4)) * 0.14 * w;
+
+    if (physics.microGestureType !== 'none') {
+      const env = Math.sin((physics.microGestureAge / 2.2) * Math.PI);
+      if (physics.microGestureType === 'tilt') {
+        idleRoll += physics.microGestureDir * 0.08 * env * w;
+        idleYaw += physics.microGestureDir * 0.05 * env * w;
+      } else if (physics.microGestureType === 'nod') {
+        idlePitch += Math.sin(physics.microGestureAge * 5.2) * 0.065 * env * w;
+      } else if (physics.microGestureType === 'glance') {
+        idleGazeX += physics.microGestureDir * 0.26 * env * w;
+        idleSmile += 0.16 * env * w;
+      }
+    }
+  }
+
+  const yaw = clamp(tracking.headYaw + idleYaw, -1, 1);
+  const pitch = clamp(tracking.headPitch + idlePitch, -1, 1);
+  const roll = clamp(tracking.headRoll + idleRoll, -0.6, 0.6);
+  const liveGazeX = clamp(tracking.gazeX + idleGazeX, -1, 1);
+  const liveGazeY = clamp(tracking.gazeY + idleGazeY, -1, 1);
 
   // Derived color palette
   const hairDark = shadeHex(config.hairColor, -0.26);
@@ -449,9 +609,12 @@ export function renderAvatarFrame(
   const outlineColor = '#1E1A24';
 
   // Root anchor centered slightly low so head + ears fit comfortably
-  const centerX = width * 0.5 + tracking.posX * 36 * s;
+  const centerX = width * 0.5 + (tracking.posX + idlePosX) * 36 * s;
   const centerY =
-    height * 0.53 + config.offsetY * height * 0.22 + tracking.posY * 24 * s + breath * 2.4 * s;
+    height * 0.53 +
+    config.offsetY * height * 0.22 +
+    (tracking.posY + idlePosY) * 24 * s +
+    breath * (antiStatic ? 3.8 : 2.4) * s;
 
   ctx.save();
   ctx.translate(centerX, centerY);
@@ -965,8 +1128,8 @@ export function renderAvatarFrame(
 
       // Iris with gaze tracking
       const gazeScale = expression === 'surprised' ? 0.78 : 1;
-      const ix = clamp(tracking.gazeX * 8, -9, 9);
-      const iy = clamp(tracking.gazeY * 6, -6, 6);
+      const ix = clamp(liveGazeX * 8, -9, 9);
+      const iy = clamp(liveGazeY * 6, -6, 6);
       const irx = 15.5 * gazeScale;
       const iry = Math.min(20, eyeHeightBase * 0.8) * gazeScale;
 
@@ -1070,7 +1233,7 @@ export function renderAvatarFrame(
 
   // --- Mouth (Full Lip-Sync & Expression) ---
   let mouthOpen = clamp(tracking.mouthOpen, 0, 1);
-  let smile = clamp(tracking.mouthSmile, -1, 1);
+  let smile = clamp(tracking.mouthSmile + idleSmile, -1, 1);
   const pucker = clamp(tracking.mouthPucker, 0, 1);
 
   if (expression === 'happy') {

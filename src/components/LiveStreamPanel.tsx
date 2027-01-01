@@ -467,20 +467,25 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
         </form>
 
         {isTikTokConnected && (
-          <div className="flex items-center gap-4 border-t border-white/8 pt-2.5 text-xs text-[#C8CDD8]">
-            <span className="inline-flex items-center gap-1.5">
-              <Eye className="h-3.5 w-3.5 text-[#9AA0AD]" />
-              <strong className="font-mono-num text-[#F4F5F7]">
-                {tiktokStatus.viewerCount.toLocaleString('id-ID')}
-              </strong>{' '}
-              penonton
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Heart className="h-3.5 w-3.5 text-[#FF5C77]" />
-              <strong className="font-mono-num text-[#F4F5F7]">
-                {tiktokStatus.totalLikes.toLocaleString('id-ID')}
-              </strong>{' '}
-              like
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-2.5 text-xs text-[#C8CDD8]">
+            <div className="flex items-center gap-4">
+              <span className="inline-flex items-center gap-1.5">
+                <Eye className="h-3.5 w-3.5 text-[#9AA0AD]" />
+                <strong className="font-mono-num text-[#F4F5F7]">
+                  {tiktokStatus.viewerCount.toLocaleString('id-ID')}
+                </strong>{' '}
+                penonton
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Heart className="h-3.5 w-3.5 text-[#FF5C77]" />
+                <strong className="font-mono-num text-[#F4F5F7]">
+                  {tiktokStatus.totalLikes.toLocaleString('id-ID')}
+                </strong>{' '}
+                like
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-emerald-300">
+              Layar tetap menyala
             </span>
           </div>
         )}

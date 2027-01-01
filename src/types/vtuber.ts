@@ -62,6 +62,7 @@ export interface TrackingSettings {
   headSensitivity: number; // 0.5 to 2.0
   audioThreshold: number; // 0.01 to 0.2
   autoBlink: boolean;
+  antiStaticMotion: boolean;
   autoPip: boolean;
   showCameraPreview: boolean;
   showLandmarks: boolean;

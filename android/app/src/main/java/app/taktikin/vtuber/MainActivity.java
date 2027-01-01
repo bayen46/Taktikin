@@ -1,8 +1,12 @@
 package app.taktikin.vtuber;
 
+import android.content.Context;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -12,10 +16,27 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+    private volatile boolean keepAwakeRequested = false;
+    private PowerManager.WakeLock liveWakeLock;
+
+    private final class TaktikinNativeBridge {
+        @JavascriptInterface
+        public void setKeepAwake(boolean enabled) {
+            keepAwakeRequested = enabled;
+            runOnUiThread(() -> applyKeepAwakeState(enabled));
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (this.bridge != null) {
+            if (this.bridge.getWebView() != null) {
+                this.bridge.getWebView().addJavascriptInterface(
+                    new TaktikinNativeBridge(),
+                    "TaktikinNativeBridge"
+                );
+            }
             this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -45,6 +66,35 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void applyKeepAwakeState(boolean enabled) {
+        try {
+            if (enabled) {
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (liveWakeLock == null) {
+                    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    if (pm != null) {
+                        liveWakeLock = pm.newWakeLock(
+                            PowerManager.PARTIAL_WAKE_LOCK,
+                            "Taktikin:LiveWakeLock"
+                        );
+                        liveWakeLock.setReferenceCounted(false);
+                    }
+                }
+                if (liveWakeLock != null && !liveWakeLock.isHeld()) {
+                    // 4-hour safety timeout prevents runaway battery drain if process exits unexpectedly
+                    liveWakeLock.acquire(4 * 60 * 60 * 1000L);
+                }
+            } else {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (liveWakeLock != null && liveWakeLock.isHeld()) {
+                    liveWakeLock.release();
+                }
+            }
+        } catch (Exception ignored) {
+            // ignore wake lock errors on restricted devices
+        }
+    }
+
     private void fallbackToOfflineBundle(WebView view, WebResourceRequest request) {
         if (this.bridge == null || view == null) {
             return;
@@ -70,6 +120,7 @@ public class MainActivity extends BridgeActivity {
             CookieManager.getInstance().setAcceptCookie(true);
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
         }
+        applyKeepAwakeState(keepAwakeRequested);
     }
 
     private void flushPresets() {
@@ -96,5 +147,11 @@ public class MainActivity extends BridgeActivity {
     public void onStop() {
         flushPresets();
         super.onStop();
+    }
+
+    @Override
+    public void onDestroy() {
+        applyKeepAwakeState(false);
+        super.onDestroy();
     }
 }

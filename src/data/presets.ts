@@ -75,6 +75,7 @@ export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
   headSensitivity: 1.15,
   audioThreshold: 0.035,
   autoBlink: true,
+  antiStaticMotion: true,
   autoPip: true,
   showCameraPreview: true,
   showLandmarks: true,

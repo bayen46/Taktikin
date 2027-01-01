@@ -781,6 +781,12 @@ export const TrackingPanel: React.FC<TrackingPanelProps> = ({
             onToggle: () => onUpdateSettings({ autoBlink: !settings.autoBlink }),
           },
           {
+            label: 'Anti Gambar Statis (Aman Live)',
+            checked: settings.antiStaticMotion !== false,
+            onToggle: () =>
+              onUpdateSettings({ antiStaticMotion: !(settings.antiStaticMotion !== false) }),
+          },
+          {
             label: 'Auto PiP saat Menu Menutupi Avatar',
             checked: settings.autoPip,
             onToggle: () => onUpdateSettings({ autoPip: !settings.autoPip }),

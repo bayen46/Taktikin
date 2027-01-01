@@ -21,6 +21,7 @@ import {
   TrackingState,
 } from '../types/vtuber';
 import { apiUrl } from '../utils/api';
+import { useWakeLock } from '../hooks/useWakeLock';
 
 interface ExternalCameraReceiverProps {
   roomKey: string;
@@ -46,6 +47,7 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
     customColor: '#14171F',
   });
   const autoBlinkRef = useRef<boolean>(true);
+  const antiStaticRef = useRef<boolean>(true);
   const overrideBgRef = useRef<'follow' | 'transparent' | 'chroma_green' | 'studio_dark'>('follow');
 
   const [connected, setConnected] = useState(false);
@@ -56,6 +58,8 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
   const [copiedObs, setCopiedObs] = useState(false);
   const [giftAlert, setGiftAlert] = useState<GiftAlertBanner | null>(null);
   const [caption, setCaption] = useState<StageCaption | null>(null);
+
+  useWakeLock(connected);
 
   useEffect(() => {
     overrideBgRef.current = overrideBg;
@@ -94,6 +98,7 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
         };
       }
       if (typeof data.autoBlink === 'boolean') autoBlinkRef.current = data.autoBlink;
+      if (typeof data.antiStaticMotion === 'boolean') antiStaticRef.current = data.antiStaticMotion;
       setGiftAlert(data.giftAlert || null);
       setCaption(data.caption || null);
       setHasFrame(true);
@@ -179,7 +184,7 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
       cur.posX += (tgt.posX - cur.posX) * lerp;
       cur.posY += (tgt.posY - cur.posY) * lerp;
 
-      stepPhysics(physicsRef.current, cur, dt, autoBlinkRef.current);
+      stepPhysics(physicsRef.current, cur, dt, autoBlinkRef.current, antiStaticRef.current);
 
       const ov = overrideBgRef.current;
       const bgCfg = bgRef.current;
@@ -220,7 +225,9 @@ export const ExternalCameraReceiver: React.FC<ExternalCameraReceiverProps> = ({
           offsetX: bgCfg.offsetX,
           offsetY: bgCfg.offsetY,
           rotation: bgCfg.rotation,
-        }
+        },
+        undefined,
+        antiStaticRef.current
       );
     };
 

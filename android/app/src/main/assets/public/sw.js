@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "a24c2c377530366155723960a503137e"
   }, {
     "url": "index.html",
-    "revision": "11fd0bedc7ec41fb8d86723b7f0b8a26"
+    "revision": "df1ca5e991168e99491b7e355c5af70d"
   }, {
     "url": "icon.svg",
     "revision": "39e08f8ba437659290bc31d0523feda4"
@@ -113,7 +113,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/index-XFRGJTZX.css",
     "revision": null
   }, {
-    "url": "assets/index-BEHihHuP.js",
+    "url": "assets/index-CBphC_9F.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_2027-01-01-11-00-30-022_app.taktikin.vtuber-edit_915cf46c.jpg",

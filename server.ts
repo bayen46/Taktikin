@@ -944,6 +944,7 @@ async function startServer() {
       ts: Date.now(),
       expression: ALLOWED_EXPRESSIONS.has(rawExp) ? rawExp : 'neutral',
       autoBlink: Boolean(req.body?.autoBlink ?? true),
+      antiStaticMotion: Boolean(req.body?.antiStaticMotion ?? true),
       tracking: {
         headYaw: safeFloat(t.headYaw, -1.2, 1.2, 0),
         headPitch: safeFloat(t.headPitch, -1.2, 1.2, 0),

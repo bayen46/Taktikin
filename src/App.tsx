@@ -43,6 +43,7 @@ import {
 import { useAvatarRecorder } from './hooks/useAvatarRecorder';
 import { useFaceTracker } from './hooks/useFaceTracker';
 import { useTikTokLive } from './hooks/useTikTokLive';
+import { useWakeLock } from './hooks/useWakeLock';
 import {
   AvatarConfig,
   BackgroundConfig,
@@ -331,6 +332,13 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     onTriggerGesture: triggerGesture,
   });
 
+  const isLiveWakeActive =
+    live.tiktokStatus.state === 'connected' ||
+    live.tiktokStatus.state === 'connecting' ||
+    isExtCamBroadcasting ||
+    recorder.isRecording;
+  useWakeLock(isLiveWakeActive);
+
   useEffect(() => {
     setAppRecordingBusy(recorder.isRecording);
     return () => setAppRecordingBusy(false);
@@ -494,6 +502,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     expression,
     background,
     autoBlink: trackingSettings.autoBlink,
+    antiStaticMotion: trackingSettings.antiStaticMotion,
     giftAlert: live.activeGiftAlert,
     caption: live.stageCaption,
     showOverlays: persona.showOverlays,
@@ -506,6 +515,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       expression,
       background,
       autoBlink: trackingSettings.autoBlink,
+      antiStaticMotion: trackingSettings.antiStaticMotion,
       giftAlert: live.activeGiftAlert,
       caption: live.stageCaption,
       showOverlays: persona.showOverlays,
@@ -517,6 +527,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     expression,
     background,
     trackingSettings.autoBlink,
+    trackingSettings.antiStaticMotion,
     live.activeGiftAlert,
     live.stageCaption,
     persona.showOverlays,
@@ -555,6 +566,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
         expression: snap.expression,
         background: snap.background,
         autoBlink: snap.autoBlink,
+        antiStaticMotion: snap.antiStaticMotion,
         giftAlert: snap.showOverlays ? snap.giftAlert : undefined,
         caption: snap.showOverlays ? snap.caption : undefined,
       };

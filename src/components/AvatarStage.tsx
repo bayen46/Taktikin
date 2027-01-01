@@ -260,7 +260,8 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
             }
           : track;
 
-      stepPhysics(physicsRef.current, renderTrack, dt, curSettings.autoBlink);
+      const antiStatic = curSettings.antiStaticMotion !== false;
+      stepPhysics(physicsRef.current, renderTrack, dt, curSettings.autoBlink, antiStatic);
 
       const matchedPreset = BACKGROUND_PRESETS.find((b) => b.id === curBg.preset);
       const bgColor =
@@ -306,7 +307,8 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
           chromaSimilarity: curBg.fgChromaSimilarity,
           chromaSmoothness: curBg.fgChromaSmoothness,
           chromaSpill: curBg.fgChromaSpill,
-        }
+        },
+        antiStatic
       );
 
       fpsFrames += 1;
