@@ -142,6 +142,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
   const [expandInstruction, setExpandInstruction] = useState(false);
   const [voiceTestText, setVoiceTestText] = useState('');
   const [showManualInput, setShowManualInput] = useState(false);
+  const [showQuickPhrases, setShowQuickPhrases] = useState(false);
   const [recoveryUrl, setRecoveryUrl] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryError, setRecoveryError] = useState('');
@@ -1401,89 +1402,140 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
 
       <div className="h-px bg-white/8" />
 
-      {/* Komunikasi Cepat Host -> Penonton */}
-      <section className="space-y-2.5 rounded-xl border border-white/10 bg-[#1B1F27] p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7]">
-            <Zap className="h-3.5 w-3.5 text-[#FF5C77]" />
-            <span>Bicara Cepat ke Penonton</span>
-          </span>
-          {isSpeaking && (
-            <button
-              type="button"
-              onClick={onStopSpeaking}
-              className="text-[11px] font-semibold text-[#FF8FA3] hover:text-white"
-            >
-              Hentikan suara
-            </button>
-          )}
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const cleaned = quickSpeakText.trim();
-            if (!cleaned) return;
-            onSpeakCustomMessage(cleaned, { expression: 'happy', gesture: 'nod' });
-            setQuickSpeakText('');
-          }}
-          className="flex gap-2"
-        >
-          <input
-            type="text"
-            value={quickSpeakText}
-            maxLength={200}
-            onChange={(e) => setQuickSpeakText(e.target.value)}
-            placeholder="Ketik ucapan langsung untuk penonton..."
-            className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0F1115] px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-[#FF5C77] focus:outline-none"
-          />
+      {/* Komunikasi Cepat Host -> Penonton (Ringkas & Responsif) */}
+      <section className="space-y-2">
+        <div className="flex items-center gap-2">
           <button
-            type="submit"
-            disabled={!quickSpeakText.trim()}
-            className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#FF5C77] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#FF4262] active:scale-95 disabled:opacity-45"
+            type="button"
+            onClick={() => setShowQuickPhrases((prev) => !prev)}
+            aria-expanded={showQuickPhrases}
+            aria-label="Bicara Cepat"
+            title="Pilih kalimat bicara cepat"
+            className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
+              showQuickPhrases || isSpeaking
+                ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
+                : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7] hover:bg-[#0F1115]/60'
+            }`}
           >
-            <Volume2 className="h-3.5 w-3.5" />
-            <span>Ucapkan</span>
+            <Zap className="h-4.5 w-4.5" />
+            {isSpeaking && (
+              <span
+                className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5C77] ring-2 ring-[#0F1115]/70"
+                aria-hidden="true"
+              />
+            )}
           </button>
-        </form>
-        <div className="grid grid-cols-2 gap-1.5">
-          {[
-            {
-              label: 'Sapa Penonton Baru',
-              text: 'Halo sobat semua yang baru gabung! Makasih udah mampir, santuy bareng yuk.',
-              exp: 'happy' as ExpressionId,
-              gesture: 'wave' as LiveGesture,
-            },
-            {
-              label: 'Terima Kasih Gift',
-              text: 'Waduh, makasih banyak buat yang udah kirim gift! Semoga rezekinya makin lancar!',
-              exp: 'surprised' as ExpressionId,
-              gesture: 'bounce' as LiveGesture,
-            },
-            {
-              label: 'Ajak Tap Layar',
-              text: 'Yang lagi nonton yuk bantu tap-tap layar dan follow dulu biar live makin rame!',
-              exp: 'wink' as ExpressionId,
-              gesture: 'bounce' as LiveGesture,
-            },
-            {
-              label: safeSlogan ? 'Slogan Karakter' : 'Ajak Ngobrol',
-              text: safeSlogan || 'Malam masih panjang nih, cerita yuk di kolom komentar!',
-              exp: 'happy' as ExpressionId,
-              gesture: 'nod' as LiveGesture,
-            },
-          ].map((q) => (
-            <button
-              key={q.label}
-              type="button"
-              onClick={() =>
-                onSpeakCustomMessage(q.text, { expression: q.exp, gesture: q.gesture })
-              }
-              className="min-h-[38px] truncate rounded-lg border border-white/10 bg-[#0F1115] px-2.5 text-left text-[11px] font-medium text-[#C8CDD8] transition-colors hover:border-[#FF5C77]/60 hover:text-white active:scale-[0.98]"
-            >
-              {q.label}
-            </button>
-          ))}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cleaned = quickSpeakText.trim();
+              if (!cleaned) return;
+              onSpeakCustomMessage(cleaned, { expression: 'happy', gesture: 'nod' });
+              setQuickSpeakText('');
+            }}
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+          >
+            <input
+              type="text"
+              value={quickSpeakText}
+              maxLength={200}
+              onChange={(e) => setQuickSpeakText(e.target.value)}
+              placeholder="Bicara cepat..."
+              aria-label="Ketik ucapan langsung untuk penonton"
+              className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-[#0F1115]/65 px-3.5 text-xs text-white backdrop-blur-md placeholder:text-[#8E96A4] focus:border-[#FF5C77] focus:outline-none"
+            />
+            {isSpeaking && !quickSpeakText.trim() ? (
+              <button
+                type="button"
+                onClick={onStopSpeaking}
+                aria-label="Hentikan suara"
+                title="Hentikan suara"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#FF5C77]/65 bg-[#0F1115]/55 text-[#FF8FA3] shadow-lg backdrop-blur-md transition-all hover:text-white active:scale-95"
+              >
+                <Square className="h-4 w-4 fill-current" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!quickSpeakText.trim()}
+                aria-label="Ucapkan"
+                title="Ucapkan"
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 disabled:opacity-45 ${
+                  quickSpeakText.trim()
+                    ? 'border-[#FF5C77]/70 bg-[#FF5C77] text-white hover:bg-[#FF4262]'
+                    : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7]'
+                }`}
+              >
+                <Volume2 className="h-4.5 w-4.5" />
+              </button>
+            )}
+          </form>
         </div>
+
+        {showQuickPhrases && (
+          <div
+            role="menu"
+            aria-label="Pilih kalimat cepat"
+            className="rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl"
+          >
+            <div className="mb-1.5 flex items-center justify-between px-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+                Bicara Cepat
+              </span>
+              {isSpeaking && (
+                <button
+                  type="button"
+                  onClick={onStopSpeaking}
+                  className="text-[10px] font-semibold text-[#FF8FA3] hover:text-white"
+                >
+                  Hentikan
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {[
+                {
+                  label: 'Sapa Baru',
+                  text: 'Halo sobat semua yang baru gabung! Makasih udah mampir, santuy bareng yuk.',
+                  exp: 'happy' as ExpressionId,
+                  gesture: 'wave' as LiveGesture,
+                },
+                {
+                  label: 'Makasih Gift',
+                  text: 'Waduh, makasih banyak buat yang udah kirim gift! Semoga rezekinya makin lancar!',
+                  exp: 'surprised' as ExpressionId,
+                  gesture: 'bounce' as LiveGesture,
+                },
+                {
+                  label: 'Tap Layar',
+                  text: 'Yang lagi nonton yuk bantu tap-tap layar dan follow dulu biar live makin rame!',
+                  exp: 'wink' as ExpressionId,
+                  gesture: 'bounce' as LiveGesture,
+                },
+                {
+                  label: safeSlogan ? 'Slogan' : 'Ajak Ngobrol',
+                  text: safeSlogan || 'Malam masih panjang nih, cerita yuk di kolom komentar!',
+                  exp: 'happy' as ExpressionId,
+                  gesture: 'nod' as LiveGesture,
+                },
+              ].map((q) => (
+                <button
+                  key={q.label}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onSpeakCustomMessage(q.text, { expression: q.exp, gesture: q.gesture });
+                    setShowQuickPhrases(false);
+                  }}
+                  className="min-h-[34px] truncate rounded-xl border border-white/10 bg-white/8 px-2.5 text-[11px] font-medium text-[#E4E7EC] transition-colors hover:bg-white/15 hover:text-white active:scale-95"
+                >
+                  {q.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Feed Interaksi */}

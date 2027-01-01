@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   CameraOff,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Image as ImageIcon,
   PictureInPicture2,
@@ -11,7 +13,9 @@ import {
   Smile,
   Sparkles,
   UserRound,
+  Volume2,
   X,
+  Zap,
 } from 'lucide-react';
 import { AvatarStage } from './components/AvatarStage';
 import { FloatingAvatarPip } from './components/FloatingAvatarPip';
@@ -223,20 +227,66 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   const [showDownloadApkModal, setShowDownloadApkModal] = useState(false);
   const showBrowserApkMenu = !isNativeApk();
   const [showExpressionMenu, setShowExpressionMenu] = useState(false);
-  const expressionMenuRef = useRef<HTMLDivElement | null>(null);
+  const [showQuickSpeakMenu, setShowQuickSpeakMenu] = useState(false);
+  const [stageQuickSpeakText, setStageQuickSpeakText] = useState('');
+  const [mobileEdgeDockOpen, setMobileEdgeDockOpen] = useState(false);
+  const isAndroidEdgeMode = isNativeApk();
+  const floatingMenuRef = useRef<HTMLDivElement | null>(null);
+  const edgeDockTimerRef = useRef<number | null>(null);
+  const edgeSwipeStartXRef = useRef<number | null>(null);
+
+  const clearEdgeDockTimer = useCallback(() => {
+    if (edgeDockTimerRef.current !== null) {
+      window.clearTimeout(edgeDockTimerRef.current);
+      edgeDockTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleEdgeDockHide = useCallback(() => {
+    clearEdgeDockTimer();
+    edgeDockTimerRef.current = window.setTimeout(() => {
+      setMobileEdgeDockOpen(false);
+    }, 4000);
+  }, [clearEdgeDockTimer]);
+
+  // Auto-hide the two floating buttons back to the right edge after inactivity (mobile/Android)
+  useEffect(() => {
+    if (!mobileEdgeDockOpen) {
+      clearEdgeDockTimer();
+      return;
+    }
+    if (showExpressionMenu || showQuickSpeakMenu) {
+      clearEdgeDockTimer();
+      return;
+    }
+    scheduleEdgeDockHide();
+    return clearEdgeDockTimer;
+  }, [
+    mobileEdgeDockOpen,
+    showExpressionMenu,
+    showQuickSpeakMenu,
+    clearEdgeDockTimer,
+    scheduleEdgeDockHide,
+  ]);
 
   useEffect(() => {
-    if (!showExpressionMenu) return;
+    if (!showExpressionMenu && !showQuickSpeakMenu && !mobileEdgeDockOpen) return;
     const onPointerDown = (e: PointerEvent) => {
       if (
-        expressionMenuRef.current &&
-        !expressionMenuRef.current.contains(e.target as Node)
+        floatingMenuRef.current &&
+        !floatingMenuRef.current.contains(e.target as Node)
       ) {
         setShowExpressionMenu(false);
+        setShowQuickSpeakMenu(false);
+        setMobileEdgeDockOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowExpressionMenu(false);
+      if (e.key === 'Escape') {
+        setShowExpressionMenu(false);
+        setShowQuickSpeakMenu(false);
+        setMobileEdgeDockOpen(false);
+      }
     };
     document.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -244,7 +294,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [showExpressionMenu]);
+  }, [showExpressionMenu, showQuickSpeakMenu, mobileEdgeDockOpen]);
   const [extCamKey, setExtCamKey] = useState<string>(() => {
     const p = getInitialUrlParams();
     if (p.extCamKey && p.role === 'sender') return p.extCamKey;
@@ -943,7 +993,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left / Main Stage Column */}
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <div className="relative min-h-0 flex-1">
+          <div className="relative min-h-0 flex-1 overflow-x-hidden">
             <AvatarStage
               canvasRef={canvasRef}
               videoRef={tracker.videoRef}
@@ -978,77 +1028,301 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               onOpenExtCam={() => setShowExtCamModal(true)}
             />
 
-            {/* Single round frosted-glass Expression floating button & popover */}
-            {!isFullscreen && (
-              <div
-                ref={expressionMenuRef}
-                className="absolute bottom-3 right-3 z-20 flex flex-col items-end gap-2"
-              >
-                {showExpressionMenu && (
-                  <div
-                    role="menu"
-                    aria-label="Pilih ekspresi"
-                    className="w-[188px] rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl"
-                  >
-                    <div className="mb-1.5 flex items-center justify-between px-1">
-                      <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
-                        Ekspresi
-                      </span>
-                      <span className="text-[10px] text-[#FF8FA3]">
-                        {EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {EXPRESSION_OPTIONS.map((exp) => {
-                        const active = expression === exp.id;
-                        return (
-                          <button
-                            key={exp.id}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={active}
-                            onClick={() => {
-                              setExpression(exp.id);
-                              setShowExpressionMenu(false);
-                            }}
-                            className={`min-h-[34px] rounded-xl px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
-                              exp.id === 'neutral' ? 'col-span-2' : ''
-                            } ${
-                              active
-                                ? 'bg-[#FF5C77] text-white shadow-sm'
-                                : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
-                            }`}
-                          >
-                            {exp.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowExpressionMenu((prev) => !prev)}
-                  aria-expanded={showExpressionMenu}
-                  aria-label="Ekspresi"
-                  title={`Ekspresi: ${EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}`}
-                  className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
-                    showExpressionMenu || expression !== 'neutral'
-                      ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
-                      : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7] hover:bg-[#0F1115]/60'
+            {/* Round frosted-glass Bicara Cepat & Ekspresi floating buttons & popovers
+                (Auto-hides to right edge when unused on mobile web & Android APK only) */}
+            {!isFullscreen && (() => {
+              const dockVisible = mobileEdgeDockOpen || showQuickSpeakMenu || showExpressionMenu;
+              const hasActiveState = live.isSpeaking || expression !== 'neutral';
+              return (
+                <div
+                  ref={floatingMenuRef}
+                  className={`absolute bottom-3 z-20 flex flex-col items-end gap-2 ${
+                    isAndroidEdgeMode ? 'right-0' : 'right-0 lg:right-3'
                   }`}
                 >
-                  <Smile className="h-5 w-5" />
-                  {expression !== 'neutral' && (
-                    <span
-                      className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5C77] ring-2 ring-[#0F1115]/70"
-                      aria-hidden="true"
-                    />
+                  {showQuickSpeakMenu && (
+                    <div
+                      role="menu"
+                      aria-label="Bicara cepat ke penonton"
+                      className={`w-[min(264px,calc(100vw-24px))] rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl ${
+                        isAndroidEdgeMode ? 'mr-3' : 'mr-3 lg:mr-0'
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                        <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+                          <Zap className="h-3 w-3 text-[#FF5C77]" />
+                          <span>Bicara Cepat</span>
+                        </span>
+                        {live.isSpeaking && (
+                          <button
+                            type="button"
+                            onClick={live.stopSpeaking}
+                            className="text-[10px] font-semibold text-[#FF8FA3] hover:text-white"
+                          >
+                            Hentikan
+                          </button>
+                        )}
+                      </div>
+
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const cleaned = stageQuickSpeakText.trim();
+                          if (!cleaned) return;
+                          live.speakCustomMessage(cleaned, {
+                            expression: 'happy',
+                            gesture: 'nod',
+                          });
+                          setStageQuickSpeakText('');
+                        }}
+                        className="mb-1.5 flex items-center gap-1.5"
+                      >
+                        <input
+                          type="text"
+                          value={stageQuickSpeakText}
+                          maxLength={200}
+                          onChange={(e) => setStageQuickSpeakText(e.target.value)}
+                          placeholder="Ketik ucapan..."
+                          aria-label="Ketik ucapan untuk penonton"
+                          className="h-9 min-w-0 flex-1 rounded-xl border border-white/12 bg-[#0F1115]/70 px-2.5 text-[11px] text-white placeholder:text-[#8E96A4] focus:border-[#FF5C77] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!stageQuickSpeakText.trim()}
+                          aria-label="Ucapkan"
+                          title="Ucapkan"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF5C77] text-white shadow-sm transition-colors hover:bg-[#FF4262] active:scale-95 disabled:opacity-45"
+                        >
+                          <Volume2 className="h-4 w-4" />
+                        </button>
+                      </form>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          {
+                            label: 'Sapa Baru',
+                            text: 'Halo sobat semua yang baru gabung! Makasih udah mampir, santuy bareng yuk.',
+                            exp: 'happy' as ExpressionId,
+                            gesture: 'wave' as LiveGesture,
+                          },
+                          {
+                            label: 'Makasih Gift',
+                            text: 'Waduh, makasih banyak buat yang udah kirim gift! Semoga rezekinya makin lancar!',
+                            exp: 'surprised' as ExpressionId,
+                            gesture: 'bounce' as LiveGesture,
+                          },
+                          {
+                            label: 'Tap Layar',
+                            text: 'Yang lagi nonton yuk bantu tap-tap layar dan follow dulu biar live makin rame!',
+                            exp: 'wink' as ExpressionId,
+                            gesture: 'bounce' as LiveGesture,
+                          },
+                          {
+                            label: persona.slogan?.trim() ? 'Slogan' : 'Ajak Ngobrol',
+                            text:
+                              persona.slogan?.trim() ||
+                              'Malam masih panjang nih, cerita yuk di kolom komentar!',
+                            exp: 'happy' as ExpressionId,
+                            gesture: 'nod' as LiveGesture,
+                          },
+                        ].map((q) => (
+                          <button
+                            key={q.label}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              live.speakCustomMessage(q.text, {
+                                expression: q.exp,
+                                gesture: q.gesture,
+                              });
+                              setShowQuickSpeakMenu(false);
+                            }}
+                            className="min-h-[34px] truncate rounded-xl border border-white/10 bg-white/8 px-2 text-[11px] font-medium text-[#E4E7EC] transition-colors hover:bg-white/15 hover:text-white active:scale-95"
+                          >
+                            {q.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
-                </button>
-              </div>
-            )}
+
+                  {showExpressionMenu && (
+                    <div
+                      role="menu"
+                      aria-label="Pilih ekspresi"
+                      className={`w-[188px] rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl ${
+                        isAndroidEdgeMode ? 'mr-3' : 'mr-3 lg:mr-0'
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between px-1">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+                          Ekspresi
+                        </span>
+                        <span className="text-[10px] text-[#FF8FA3]">
+                          {EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {EXPRESSION_OPTIONS.map((exp) => {
+                          const active = expression === exp.id;
+                          return (
+                            <button
+                              key={exp.id}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={active}
+                              onClick={() => {
+                                setExpression(exp.id);
+                                setShowExpressionMenu(false);
+                              }}
+                              className={`min-h-[34px] rounded-xl px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
+                                exp.id === 'neutral' ? 'col-span-2' : ''
+                              } ${
+                                active
+                                  ? 'bg-[#FF5C77] text-white shadow-sm'
+                                  : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
+                              }`}
+                            >
+                              {exp.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Row containing the two round frosted buttons + edge handle (mobile/Android) */}
+                  <div className="relative flex items-center">
+                    {/* Edge reveal handle tab — shown only when tucked on mobile/Android */}
+                    <button
+                      type="button"
+                      onClick={() => setMobileEdgeDockOpen(true)}
+                      onTouchStart={(e) => {
+                        edgeSwipeStartXRef.current = e.touches[0]?.clientX ?? null;
+                      }}
+                      onTouchEnd={(e) => {
+                        const startX = edgeSwipeStartXRef.current;
+                        const endX = e.changedTouches[0]?.clientX ?? null;
+                        edgeSwipeStartXRef.current = null;
+                        if (startX !== null && endX !== null && startX - endX > 18) {
+                          setMobileEdgeDockOpen(true);
+                        }
+                      }}
+                      aria-label="Tampilkan tombol cepat"
+                      title="Tampilkan Bicara Cepat & Ekspresi"
+                      className={`absolute bottom-0 right-0 flex h-12 w-6 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-[#0F1115]/45 text-[#E4E7EC] shadow-lg backdrop-blur-md transition-all duration-300 ease-out active:scale-95 ${
+                        isAndroidEdgeMode ? '' : 'lg:hidden'
+                      } ${
+                        dockVisible
+                          ? 'pointer-events-none translate-x-full opacity-0'
+                          : 'pointer-events-auto translate-x-0 opacity-100'
+                      }`}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      {hasActiveState && (
+                        <span
+                          className="absolute left-1.5 top-2 h-1.5 w-1.5 rounded-full bg-[#FF5C77]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+
+                    {/* Floating button pair — slides neatly off right edge on mobile/Android */}
+                    <div
+                      onTouchStart={(e) => {
+                        edgeSwipeStartXRef.current = e.touches[0]?.clientX ?? null;
+                      }}
+                      onTouchEnd={(e) => {
+                        const startX = edgeSwipeStartXRef.current;
+                        const endX = e.changedTouches[0]?.clientX ?? null;
+                        edgeSwipeStartXRef.current = null;
+                        if (startX !== null && endX !== null && endX - startX > 28) {
+                          setShowExpressionMenu(false);
+                          setShowQuickSpeakMenu(false);
+                          setMobileEdgeDockOpen(false);
+                        }
+                      }}
+                      className={`flex items-center gap-2 transition-all duration-300 ease-out ${
+                        isAndroidEdgeMode
+                          ? dockVisible
+                            ? 'translate-x-0 opacity-100 pointer-events-auto'
+                            : 'translate-x-full opacity-0 pointer-events-none'
+                          : dockVisible
+                            ? 'translate-x-0 opacity-100 pointer-events-auto'
+                            : 'translate-x-full opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileEdgeDockOpen(true);
+                          setShowExpressionMenu(false);
+                          setShowQuickSpeakMenu((prev) => !prev);
+                        }}
+                        aria-expanded={showQuickSpeakMenu}
+                        aria-label="Bicara Cepat"
+                        title="Bicara Cepat ke Penonton"
+                        className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
+                          showQuickSpeakMenu || live.isSpeaking
+                            ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
+                            : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7] hover:bg-[#0F1115]/60'
+                        }`}
+                      >
+                        <Zap className="h-5 w-5" />
+                        {live.isSpeaking && (
+                          <span
+                            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5C77] ring-2 ring-[#0F1115]/70"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileEdgeDockOpen(true);
+                          setShowQuickSpeakMenu(false);
+                          setShowExpressionMenu((prev) => !prev);
+                        }}
+                        aria-expanded={showExpressionMenu}
+                        aria-label="Ekspresi"
+                        title={`Ekspresi: ${EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}`}
+                        className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
+                          showExpressionMenu || expression !== 'neutral'
+                            ? 'border-[#FF5C77]/65 bg-[#0F1115]/55 text-white'
+                            : 'border-white/25 bg-[#0F1115]/40 text-[#F4F5F7] hover:bg-[#0F1115]/60'
+                        }`}
+                      >
+                        <Smile className="h-5 w-5" />
+                        {expression !== 'neutral' && (
+                          <span
+                            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF5C77] ring-2 ring-[#0F1115]/70"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+
+                      {/* Edge tuck button — mobile/Android only */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExpressionMenu(false);
+                          setShowQuickSpeakMenu(false);
+                          setMobileEdgeDockOpen(false);
+                        }}
+                        aria-label="Sembunyikan tombol cepat"
+                        title="Sembunyikan ke samping"
+                        className={`flex h-10 w-6 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-[#0F1115]/40 text-[#C8CDD8] shadow-md backdrop-blur-md transition-colors hover:bg-[#0F1115]/60 hover:text-white active:scale-95 ${
+                          isAndroidEdgeMode ? '' : 'lg:hidden'
+                        }`}
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Spacer for fixed mobile bottom tab bar */}
