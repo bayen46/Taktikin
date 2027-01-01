@@ -7,10 +7,13 @@ import {
   ChevronRight,
   Download,
   Image as ImageIcon,
+  LayoutGrid,
   PictureInPicture2,
   Radio,
+  Save,
   ScanFace,
   Settings,
+  SlidersHorizontal,
   Smile,
   Sparkles,
   UserRound,
@@ -29,6 +32,7 @@ import { ExternalCameraModal, extractExtCamRoomKey } from './components/External
 import { ExternalCameraReceiver } from './components/ExternalCameraReceiver';
 import { LiveStreamPanel } from './components/LiveStreamPanel';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { ScenePanel } from './components/ScenePanel';
 import { SettingsModal } from './components/SettingsModal';
 import { DownloadApkModal } from './components/DownloadApkModal';
 import { apiUrl, isNativeApk } from './utils/api';
@@ -38,6 +42,9 @@ import {
   AVATAR_PRESETS,
   DEFAULT_BACKGROUND_CONFIG,
   DEFAULT_LIVE_PERSONA,
+  DEFAULT_SCENE_LAYERS,
+  DEFAULT_SCENE_PRESETS,
+  DEFAULT_SCENE_TRANSITION,
   DEFAULT_TRACKING_SETTINGS,
   EXPRESSION_OPTIONS,
   generateRoomKey,
@@ -54,6 +61,11 @@ import {
   LiveGesture,
   LiveMode,
   LivePersona,
+  SceneId,
+  SceneLayerConfig,
+  ScenePreset,
+  SceneTransitionConfig,
+  SceneTransitionType,
   StudioTab,
   TrackingSettings,
 } from './types/vtuber';
@@ -69,10 +81,221 @@ const STORAGE_KEYS = {
   expression: 'kirovt_expression_v1',
   activeTab: 'kirovt_active_tab_v1',
   extCamKey: 'kirovt_extcam_key_v1',
+  scenes: 'kirovt_scenes_v1',
+  activeScene: 'kirovt_active_scene_v1',
+  sceneTransition: 'kirovt_scene_transition_v1',
+  scenePositionLock: 'kirovt_scene_pos_lock_v1',
+  sceneBgPrefix: 'kirovt_scene_bg_',
+  sceneFgPrefix: 'kirovt_scene_fg_',
+  legacyDeckPresets: 'kirovt_deck_presets_v1',
+  legacyActiveDeck: 'kirovt_active_deck_v1',
 };
 
+type SceneMediaMap = Record<SceneId, { bg: string | null; fg: string | null }>;
+
+function getSceneBgKey(sceneId: SceneId): string {
+  return `${STORAGE_KEYS.sceneBgPrefix}${sceneId}`;
+}
+
+function getSceneFgKey(sceneId: SceneId): string {
+  return `${STORAGE_KEYS.sceneFgPrefix}${sceneId}`;
+}
+
+function loadInitialActiveSceneId(): SceneId {
+  try {
+    const raw =
+      localStorage.getItem(STORAGE_KEYS.activeScene) ||
+      localStorage.getItem(STORAGE_KEYS.legacyActiveDeck);
+    if (raw === 'deck_1' || raw === 'scene_1') return 'scene_1';
+    if (raw === 'deck_2' || raw === 'scene_2') return 'scene_2';
+    if (raw === 'deck_3' || raw === 'scene_3') return 'scene_3';
+    return 'scene_1';
+  } catch {
+    return 'scene_1';
+  }
+}
+
+function loadStoredSceneMedia(): SceneMediaMap {
+  const map: SceneMediaMap = {
+    scene_1: { bg: null, fg: null },
+    scene_2: { bg: null, fg: null },
+    scene_3: { bg: null, fg: null },
+  };
+  try {
+    const legacyBg = localStorage.getItem(STORAGE_KEYS.customBgImage) || null;
+    const legacyFg = localStorage.getItem(STORAGE_KEYS.customFgImage) || null;
+    let hasAnySceneBg = false;
+    let hasAnySceneFg = false;
+
+    for (const id of ['scene_1', 'scene_2', 'scene_3'] as SceneId[]) {
+      const bg = localStorage.getItem(getSceneBgKey(id));
+      const fg = localStorage.getItem(getSceneFgKey(id));
+      if (bg !== null) {
+        map[id].bg = bg || null;
+        hasAnySceneBg = true;
+      }
+      if (fg !== null) {
+        map[id].fg = fg || null;
+        hasAnySceneFg = true;
+      }
+    }
+
+    if (!hasAnySceneBg && legacyBg) {
+      map.scene_1.bg = legacyBg;
+    }
+    if (!hasAnySceneFg && legacyFg) {
+      map.scene_1.fg = legacyFg;
+    }
+  } catch {
+    // ignore storage access errors
+  }
+  return map;
+}
+
+function persistSceneMediaItem(
+  sceneId: SceneId,
+  kind: 'bg' | 'fg',
+  dataUrl: string | null
+): boolean {
+  const key = kind === 'bg' ? getSceneBgKey(sceneId) : getSceneFgKey(sceneId);
+  const legacyKey = kind === 'bg' ? STORAGE_KEYS.customBgImage : STORAGE_KEYS.customFgImage;
+  try {
+    if (dataUrl) {
+      localStorage.setItem(key, dataUrl);
+    } else {
+      localStorage.removeItem(key);
+    }
+    if (sceneId === 'scene_1') {
+      localStorage.removeItem(legacyKey);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const VALID_EXPRESSIONS = new Set<ExpressionId>(EXPRESSION_OPTIONS.map((e) => e.id));
-const VALID_TABS = new Set<StudioTab>(['stage', 'live', 'avatar', 'tracking', 'background']);
+const VALID_TABS = new Set<StudioTab>(['stage', 'live', 'avatar', 'tracking', 'background', 'scene']);
+const VALID_SCENE_IDS = new Set<SceneId>(['scene_1', 'scene_2', 'scene_3']);
+const VALID_TRANSITION_TYPES = new Set<SceneTransitionType>(['cut', 'fade', 'zoom', 'slide']);
+
+function cloneScenePreset(def: ScenePreset): ScenePreset {
+  return {
+    id: def.id,
+    label: def.label,
+    avatar: { ...def.avatar },
+    background: { ...def.background },
+    expression: def.expression,
+    layers: { ...def.layers },
+  };
+}
+
+function loadStoredScenes(): ScenePreset[] {
+  try {
+    const raw =
+      localStorage.getItem(STORAGE_KEYS.scenes) ||
+      localStorage.getItem(STORAGE_KEYS.legacyDeckPresets);
+    if (!raw) return DEFAULT_SCENE_PRESETS.map(cloneScenePreset);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_SCENE_PRESETS.map(cloneScenePreset);
+
+    return DEFAULT_SCENE_PRESETS.map((def, idx) => {
+      const legacyId = `deck_${idx + 1}`;
+      const found = parsed.find(
+        (item) => item && typeof item === 'object' && (item.id === def.id || item.id === legacyId)
+      );
+      if (!found) return cloneScenePreset(def);
+
+      const nextExp =
+        typeof found.expression === 'string' && VALID_EXPRESSIONS.has(found.expression as ExpressionId)
+          ? (found.expression as ExpressionId)
+          : def.expression;
+      const nextAvatar =
+        found.avatar && typeof found.avatar === 'object'
+          ? { ...def.avatar, ...found.avatar }
+          : { ...def.avatar };
+      const nextBg =
+        found.background && typeof found.background === 'object'
+          ? { ...def.background, ...found.background }
+          : { ...def.background };
+      const nextLayers: SceneLayerConfig =
+        found.layers && typeof found.layers === 'object'
+          ? {
+              showBackground:
+                typeof found.layers.showBackground === 'boolean'
+                  ? found.layers.showBackground
+                  : def.layers.showBackground,
+              showAvatar:
+                typeof found.layers.showAvatar === 'boolean'
+                  ? found.layers.showAvatar
+                  : def.layers.showAvatar,
+              showForeground:
+                typeof found.layers.showForeground === 'boolean'
+                  ? found.layers.showForeground
+                  : def.layers.showForeground,
+              showOverlays:
+                typeof found.layers.showOverlays === 'boolean'
+                  ? found.layers.showOverlays
+                  : def.layers.showOverlays,
+              avatarOffsetX:
+                typeof found.layers.avatarOffsetX === 'number' && Number.isFinite(found.layers.avatarOffsetX)
+                  ? Math.max(-0.6, Math.min(0.6, found.layers.avatarOffsetX))
+                  : def.layers.avatarOffsetX,
+              avatarFlipX:
+                typeof found.layers.avatarFlipX === 'boolean'
+                  ? found.layers.avatarFlipX
+                  : def.layers.avatarFlipX,
+              bannerVisible:
+                typeof found.layers.bannerVisible === 'boolean'
+                  ? found.layers.bannerVisible
+                  : def.layers.bannerVisible,
+              bannerText:
+                typeof found.layers.bannerText === 'string'
+                  ? found.layers.bannerText.slice(0, 42)
+                  : def.layers.bannerText,
+              bannerPosition:
+                found.layers.bannerPosition === 'top' || found.layers.bannerPosition === 'bottom'
+                  ? found.layers.bannerPosition
+                  : def.layers.bannerPosition,
+            }
+          : { ...def.layers };
+
+      const rawLabel = typeof found.label === 'string' ? found.label.trim() : '';
+      const migratedLabel =
+        rawLabel && !/^deck\s+\d+$/i.test(rawLabel) ? rawLabel.slice(0, 18) : def.label;
+
+      return {
+        id: def.id,
+        label: migratedLabel,
+        avatar: nextAvatar,
+        background: nextBg,
+        expression: nextExp,
+        layers: nextLayers,
+      };
+    });
+  } catch {
+    return DEFAULT_SCENE_PRESETS.map(cloneScenePreset);
+  }
+}
+
+function loadStoredSceneTransition(): SceneTransitionConfig {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.sceneTransition);
+    if (!raw) return { ...DEFAULT_SCENE_TRANSITION };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SCENE_TRANSITION };
+    const type = VALID_TRANSITION_TYPES.has(parsed.type as SceneTransitionType)
+      ? (parsed.type as SceneTransitionType)
+      : DEFAULT_SCENE_TRANSITION.type;
+    const durationMs =
+      typeof parsed.durationMs === 'number' && Number.isFinite(parsed.durationMs)
+        ? Math.max(120, Math.min(800, Math.round(parsed.durationMs)))
+        : DEFAULT_SCENE_TRANSITION.durationMs;
+    return { type, durationMs };
+  } catch {
+    return { ...DEFAULT_SCENE_TRANSITION };
+  }
+}
 
 function loadStored<T extends Record<string, any>>(key: string, fallback: T): T {
   try {
@@ -159,33 +382,28 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   const [avatar, setAvatar] = useState<AvatarConfig>(() =>
     loadStored(STORAGE_KEYS.avatar, AVATAR_PRESETS[0])
   );
-  const [trackingSettings, setTrackingSettings] = useState<TrackingSettings>(() =>
-    loadStored(STORAGE_KEYS.tracking, DEFAULT_TRACKING_SETTINGS)
-  );
-  const [customBgImage, setCustomBgImage] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.customBgImage) || null;
-    } catch {
-      return null;
-    }
+  const [trackingSettings, setTrackingSettings] = useState<TrackingSettings>(() => {
+    const loaded = loadStored(STORAGE_KEYS.tracking, DEFAULT_TRACKING_SETTINGS);
+    const validShape =
+      loaded.pipShape === 'square' || loaded.pipShape === 'circle' || loaded.pipShape === 'normal'
+        ? loaded.pipShape
+        : 'normal';
+    const validSize =
+      typeof loaded.pipSize === 'number' && Number.isFinite(loaded.pipSize)
+        ? Math.max(56, Math.min(240, Math.round(loaded.pipSize)))
+        : 120;
+    return { ...loaded, pipShape: validShape, pipSize: validSize };
   });
-  const [customFgImage, setCustomFgImage] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.customFgImage) || null;
-    } catch {
-      return null;
-    }
-  });
+  const [activeSceneId, setActiveSceneId] = useState<SceneId>(() => loadInitialActiveSceneId());
+  const [sceneMedia, setSceneMedia] = useState<SceneMediaMap>(() => loadStoredSceneMedia());
+  const customBgImage = sceneMedia[activeSceneId]?.bg ?? null;
+  const customFgImage = sceneMedia[activeSceneId]?.fg ?? null;
   const [background, setBackground] = useState<BackgroundConfig>(() => {
+    const initialScene = loadInitialActiveSceneId();
+    const initialMedia = loadStoredSceneMedia();
     const loaded = loadStored(STORAGE_KEYS.background, DEFAULT_BACKGROUND_CONFIG);
-    try {
-      if (loaded.preset === 'custom_image' && !localStorage.getItem(STORAGE_KEYS.customBgImage)) {
-        return { ...loaded, preset: 'podcast_studio' };
-      }
-    } catch {
-      if (loaded.preset === 'custom_image') {
-        return { ...loaded, preset: 'podcast_studio' };
-      }
+    if (loaded.preset === 'custom_image' && !initialMedia[initialScene]?.bg) {
+      return { ...loaded, preset: 'podcast_studio' };
     }
     return loaded;
   });
@@ -232,8 +450,24 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   const [uiTheme, setUiTheme] = useState<UiThemeId>(() => loadStoredUiTheme());
   const showBrowserApkMenu = !isNativeApk();
   const [showExpressionMenu, setShowExpressionMenu] = useState(false);
+  const [showSceneMenu, setShowSceneMenu] = useState(false);
   const [showQuickSpeakMenu, setShowQuickSpeakMenu] = useState(false);
   const [showModeMenu, setShowModeMenu] = useState(false);
+  const [scenes, setScenes] = useState<ScenePreset[]>(() => loadStoredScenes());
+  const [sceneTransition, setSceneTransition] = useState<SceneTransitionConfig>(() =>
+    loadStoredSceneTransition()
+  );
+  const [scenePositionLocked, setScenePositionLocked] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.scenePositionLock);
+      return raw === 'false' || raw === '0' ? false : true;
+    } catch {
+      return true;
+    }
+  });
+  const [sceneSwitchSeq, setSceneSwitchSeq] = useState(0);
+  const [sceneSavedFlash, setSceneSavedFlash] = useState(false);
+  const sceneSavedTimerRef = useRef<number | null>(null);
   const [stageQuickSpeakText, setStageQuickSpeakText] = useState('');
   const [mobileEdgeDockOpen, setMobileEdgeDockOpen] = useState(false);
   const isAndroidEdgeMode = isNativeApk();
@@ -261,7 +495,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       clearEdgeDockTimer();
       return;
     }
-    if (showExpressionMenu || showQuickSpeakMenu || showModeMenu) {
+    if (showExpressionMenu || showSceneMenu || showQuickSpeakMenu || showModeMenu) {
       clearEdgeDockTimer();
       return;
     }
@@ -270,6 +504,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   }, [
     mobileEdgeDockOpen,
     showExpressionMenu,
+    showSceneMenu,
     showQuickSpeakMenu,
     showModeMenu,
     clearEdgeDockTimer,
@@ -277,13 +512,22 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   ]);
 
   useEffect(() => {
-    if (!showExpressionMenu && !showQuickSpeakMenu && !showModeMenu && !mobileEdgeDockOpen) return;
+    if (
+      !showExpressionMenu &&
+      !showSceneMenu &&
+      !showQuickSpeakMenu &&
+      !showModeMenu &&
+      !mobileEdgeDockOpen
+    ) {
+      return;
+    }
     const onPointerDown = (e: PointerEvent) => {
       if (
         floatingMenuRef.current &&
         !floatingMenuRef.current.contains(e.target as Node)
       ) {
         setShowExpressionMenu(false);
+        setShowSceneMenu(false);
         setShowQuickSpeakMenu(false);
         setShowModeMenu(false);
         setMobileEdgeDockOpen(false);
@@ -292,6 +536,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowExpressionMenu(false);
+        setShowSceneMenu(false);
         setShowQuickSpeakMenu(false);
         setShowModeMenu(false);
         setMobileEdgeDockOpen(false);
@@ -303,7 +548,15 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [showExpressionMenu, showQuickSpeakMenu, showModeMenu, mobileEdgeDockOpen]);
+  }, [showExpressionMenu, showSceneMenu, showQuickSpeakMenu, showModeMenu, mobileEdgeDockOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (sceneSavedTimerRef.current !== null) {
+        window.clearTimeout(sceneSavedTimerRef.current);
+      }
+    };
+  }, []);
   const [extCamKey, setExtCamKey] = useState<string>(() => {
     const p = getInitialUrlParams();
     if (p.extCamKey && p.role === 'sender') return p.extCamKey;
@@ -336,6 +589,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   const systemPip = useSystemPip({
     canvasRef,
     autoPipEnabled: trackingSettings.autoPip,
+    pipShape: trackingSettings.pipShape,
+    pipSize: trackingSettings.pipSize,
   });
   const live = useTikTokLive({
     liveMode,
@@ -344,7 +599,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     onTriggerGesture: triggerGesture,
   });
 
-  const effectiveFullscreen = isFullscreen || systemPip.isNativePip;
+  // Auto fullscreen whenever PiP mode (native Android or browser floating PiP) is active
+  const effectiveFullscreen = isFullscreen || systemPip.isSystemPipActive;
 
   const isLiveWakeActive =
     live.tiktokStatus.state === 'connected' ||
@@ -380,25 +636,29 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     avatar,
     trackingSettings,
     background,
-    customBgImage,
-    customFgImage,
+    sceneMedia,
     persona,
     liveMode,
     expression,
     activeTab,
     extCamKey,
+    scenes,
+    activeSceneId,
+    sceneTransition,
   });
   presetSnapshotRef.current = {
     avatar,
     trackingSettings,
     background,
-    customBgImage,
-    customFgImage,
+    sceneMedia,
     persona,
     liveMode,
     expression,
     activeTab,
     extCamKey,
+    scenes,
+    activeSceneId,
+    sceneTransition,
   };
 
   const flushPresetsToStorage = useCallback(() => {
@@ -407,21 +667,24 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       localStorage.setItem(STORAGE_KEYS.avatar, JSON.stringify(snap.avatar));
       localStorage.setItem(STORAGE_KEYS.tracking, JSON.stringify(snap.trackingSettings));
       localStorage.setItem(STORAGE_KEYS.background, JSON.stringify(snap.background));
-      if (snap.customBgImage) {
-        localStorage.setItem(STORAGE_KEYS.customBgImage, snap.customBgImage);
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.customBgImage);
-      }
-      if (snap.customFgImage) {
-        localStorage.setItem(STORAGE_KEYS.customFgImage, snap.customFgImage);
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.customFgImage);
+      const activeMedia = snap.sceneMedia[snap.activeSceneId];
+      if (activeMedia) {
+        persistSceneMediaItem(snap.activeSceneId, 'bg', activeMedia.bg);
+        persistSceneMediaItem(snap.activeSceneId, 'fg', activeMedia.fg);
       }
       localStorage.setItem(STORAGE_KEYS.persona, JSON.stringify(snap.persona));
       localStorage.setItem(STORAGE_KEYS.liveMode, snap.liveMode);
       localStorage.setItem(STORAGE_KEYS.expression, snap.expression);
       localStorage.setItem(STORAGE_KEYS.activeTab, snap.activeTab);
       localStorage.setItem(STORAGE_KEYS.extCamKey, snap.extCamKey);
+      const syncedScenes = snap.scenes.map((s) =>
+        s.id === snap.activeSceneId
+          ? { ...s, avatar: { ...snap.avatar }, background: { ...snap.background } }
+          : s
+      );
+      localStorage.setItem(STORAGE_KEYS.scenes, JSON.stringify(syncedScenes));
+      localStorage.setItem(STORAGE_KEYS.activeScene, snap.activeSceneId);
+      localStorage.setItem(STORAGE_KEYS.sceneTransition, JSON.stringify(snap.sceneTransition));
     } catch {
       // ignore quota or storage access errors
     }
@@ -483,6 +746,268 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       // ignore quota errors
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.scenes, JSON.stringify(scenes));
+    } catch {
+      // ignore quota errors
+    }
+  }, [scenes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.activeScene, activeSceneId);
+    } catch {
+      // ignore quota errors
+    }
+  }, [activeSceneId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.sceneTransition, JSON.stringify(sceneTransition));
+    } catch {
+      // ignore quota errors
+    }
+  }, [sceneTransition]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.scenePositionLock, scenePositionLocked ? '1' : '0');
+    } catch {
+      // ignore quota errors
+    }
+  }, [scenePositionLocked]);
+
+  const activeScene = scenes.find((s) => s.id === activeSceneId) || scenes[0];
+  const activeSceneLayers: SceneLayerConfig = activeScene?.layers || DEFAULT_SCENE_LAYERS;
+
+  const handleApplyScene = useCallback(
+    (sceneId: SceneId) => {
+      if (!VALID_SCENE_IDS.has(sceneId)) return;
+      const target = scenes.find((s) => s.id === sceneId);
+      if (!target) return;
+      const targetMedia = sceneMedia[sceneId];
+      live.cancelAutoExpressionReset();
+      if (sceneId !== activeSceneId) {
+        setSceneSwitchSeq((n) => n + 1);
+      }
+
+      const nextAvatar: AvatarConfig = scenePositionLocked
+        ? {
+            ...target.avatar,
+            scale: avatar.scale,
+            offsetY: avatar.offsetY,
+          }
+        : { ...target.avatar };
+
+      const nextBg: BackgroundConfig = scenePositionLocked
+        ? {
+            ...target.background,
+            preset:
+              target.background.preset === 'custom_image' && !targetMedia?.bg
+                ? 'podcast_studio'
+                : target.background.preset,
+            scale: background.scale,
+            offsetX: background.offsetX,
+            offsetY: background.offsetY,
+            rotation: background.rotation,
+            fgScale: background.fgScale,
+            fgOffsetX: background.fgOffsetX,
+            fgOffsetY: background.fgOffsetY,
+            fgRotation: background.fgRotation,
+          }
+        : {
+            ...target.background,
+            preset:
+              target.background.preset === 'custom_image' && !targetMedia?.bg
+                ? 'podcast_studio'
+                : target.background.preset,
+          };
+
+      if (scenePositionLocked) {
+        setScenes((prev) =>
+          prev.map((s) =>
+            s.id === sceneId
+              ? {
+                  ...s,
+                  avatar: nextAvatar,
+                  background: nextBg,
+                  layers: {
+                    ...s.layers,
+                    avatarOffsetX: activeSceneLayers.avatarOffsetX,
+                    avatarFlipX: activeSceneLayers.avatarFlipX,
+                  },
+                }
+              : s
+          )
+        );
+      }
+
+      setActiveSceneId(sceneId);
+      setAvatar(nextAvatar);
+      setBackground(nextBg);
+      setExpression(target.expression);
+      setShowSceneMenu(false);
+    },
+    [
+      scenes,
+      sceneMedia,
+      activeSceneId,
+      scenePositionLocked,
+      avatar.scale,
+      avatar.offsetY,
+      background.scale,
+      background.offsetX,
+      background.offsetY,
+      background.rotation,
+      background.fgScale,
+      background.fgOffsetX,
+      background.fgOffsetY,
+      background.fgRotation,
+      activeSceneLayers.avatarOffsetX,
+      activeSceneLayers.avatarFlipX,
+      live,
+    ]
+  );
+
+  const handleSaveCurrentToScene = useCallback(
+    (sceneId: SceneId) => {
+      setScenes((prev) =>
+        prev.map((s) =>
+          s.id === sceneId
+            ? {
+                ...s,
+                avatar: { ...avatar },
+                background: { ...background },
+                expression,
+                layers: { ...activeSceneLayers },
+              }
+            : s
+        )
+      );
+      if (sceneId !== activeSceneId) {
+        const currentMedia = sceneMedia[activeSceneId] || { bg: null, fg: null };
+        persistSceneMediaItem(sceneId, 'bg', currentMedia.bg);
+        persistSceneMediaItem(sceneId, 'fg', currentMedia.fg);
+        setSceneMedia((prev) => ({
+          ...prev,
+          [sceneId]: { bg: currentMedia.bg, fg: currentMedia.fg },
+        }));
+      }
+      setSceneSavedFlash(true);
+      if (sceneSavedTimerRef.current !== null) {
+        window.clearTimeout(sceneSavedTimerRef.current);
+      }
+      sceneSavedTimerRef.current = window.setTimeout(() => {
+        setSceneSavedFlash(false);
+        sceneSavedTimerRef.current = null;
+      }, 1600);
+    },
+    [avatar, background, expression, activeSceneLayers, activeSceneId, sceneMedia]
+  );
+
+  const handleRenameScene = useCallback((sceneId: SceneId, nextLabel: string) => {
+    const cleaned = nextLabel.trim().slice(0, 18);
+    if (!cleaned) return;
+    setScenes((prev) => prev.map((s) => (s.id === sceneId ? { ...s, label: cleaned } : s)));
+  }, []);
+
+  const handleResetScene = useCallback(
+    (sceneId: SceneId) => {
+      const def = DEFAULT_SCENE_PRESETS.find((d) => d.id === sceneId);
+      if (!def) return;
+      const base = cloneScenePreset(def);
+      const cloned: ScenePreset = scenePositionLocked
+        ? {
+            ...base,
+            avatar: {
+              ...base.avatar,
+              scale: avatar.scale,
+              offsetY: avatar.offsetY,
+            },
+            background: {
+              ...base.background,
+              scale: background.scale,
+              offsetX: background.offsetX,
+              offsetY: background.offsetY,
+              rotation: background.rotation,
+              fgScale: background.fgScale,
+              fgOffsetX: background.fgOffsetX,
+              fgOffsetY: background.fgOffsetY,
+              fgRotation: background.fgRotation,
+            },
+            layers: {
+              ...base.layers,
+              avatarOffsetX: activeSceneLayers.avatarOffsetX,
+              avatarFlipX: activeSceneLayers.avatarFlipX,
+            },
+          }
+        : base;
+      persistSceneMediaItem(sceneId, 'bg', null);
+      persistSceneMediaItem(sceneId, 'fg', null);
+      setSceneMedia((prev) => ({ ...prev, [sceneId]: { bg: null, fg: null } }));
+      setScenes((prev) => prev.map((s) => (s.id === sceneId ? cloned : s)));
+      if (sceneId === activeSceneId) {
+        setSceneSwitchSeq((n) => n + 1);
+        setAvatar({ ...cloned.avatar });
+        setBackground({ ...cloned.background });
+        setExpression(cloned.expression);
+      }
+    },
+    [
+      activeSceneId,
+      scenePositionLocked,
+      avatar.scale,
+      avatar.offsetY,
+      background.scale,
+      background.offsetX,
+      background.offsetY,
+      background.rotation,
+      background.fgScale,
+      background.fgOffsetX,
+      background.fgOffsetY,
+      background.fgRotation,
+      activeSceneLayers.avatarOffsetX,
+      activeSceneLayers.avatarFlipX,
+    ]
+  );
+
+  const handleUpdateActiveSceneLayers = useCallback(
+    (patch: Partial<SceneLayerConfig>) => {
+      const hasLockedTransform =
+        patch.avatarOffsetX !== undefined || patch.avatarFlipX !== undefined;
+      setScenes((prev) =>
+        prev.map((s) => {
+          if (s.id === activeSceneId) {
+            return { ...s, layers: { ...s.layers, ...patch } };
+          }
+          if (scenePositionLocked && hasLockedTransform) {
+            return {
+              ...s,
+              layers: {
+                ...s.layers,
+                ...(patch.avatarOffsetX !== undefined
+                  ? { avatarOffsetX: patch.avatarOffsetX }
+                  : {}),
+                ...(patch.avatarFlipX !== undefined ? { avatarFlipX: patch.avatarFlipX } : {}),
+              },
+            };
+          }
+          return s;
+        })
+      );
+    },
+    [activeSceneId, scenePositionLocked]
+  );
+
+  const handleUpdateTransition = useCallback((patch: Partial<SceneTransitionConfig>) => {
+    setSceneTransition((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleTestTransition = useCallback(() => {
+    setSceneSwitchSeq((n) => n + 1);
+  }, []);
 
   // Escape exits fullscreen OBS mode
   useEffect(() => {
@@ -680,68 +1205,109 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     }
   };
 
-  const handleUpdateAvatar = (patch: Partial<AvatarConfig>) => {
-    setAvatar((prev) => ({ ...prev, ...patch }));
-  };
+  const handleUpdateAvatar = useCallback(
+    (patch: Partial<AvatarConfig>) => {
+      setAvatar((prev) => ({ ...prev, ...patch }));
+      const hasLockedTransform = patch.scale !== undefined || patch.offsetY !== undefined;
+      setScenes((prevScenes) =>
+        prevScenes.map((s) => {
+          if (s.id === activeSceneId) {
+            return { ...s, avatar: { ...s.avatar, ...patch } };
+          }
+          if (scenePositionLocked && hasLockedTransform) {
+            return {
+              ...s,
+              avatar: {
+                ...s.avatar,
+                ...(patch.scale !== undefined ? { scale: patch.scale } : {}),
+                ...(patch.offsetY !== undefined ? { offsetY: patch.offsetY } : {}),
+              },
+            };
+          }
+          return s;
+        })
+      );
+    },
+    [activeSceneId, scenePositionLocked]
+  );
 
   const handleUpdateTracking = (patch: Partial<TrackingSettings>) => {
     setTrackingSettings((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleUpdateBackground = (patch: Partial<BackgroundConfig>) => {
-    setBackground((prev) => ({ ...prev, ...patch }));
-  };
+  const handleUpdateBackground = useCallback(
+    (patch: Partial<BackgroundConfig>) => {
+      setBackground((prev) => ({ ...prev, ...patch }));
+      const lockedBgPatch: Partial<BackgroundConfig> = {};
+      if (patch.scale !== undefined) lockedBgPatch.scale = patch.scale;
+      if (patch.offsetX !== undefined) lockedBgPatch.offsetX = patch.offsetX;
+      if (patch.offsetY !== undefined) lockedBgPatch.offsetY = patch.offsetY;
+      if (patch.rotation !== undefined) lockedBgPatch.rotation = patch.rotation;
+      if (patch.fgScale !== undefined) lockedBgPatch.fgScale = patch.fgScale;
+      if (patch.fgOffsetX !== undefined) lockedBgPatch.fgOffsetX = patch.fgOffsetX;
+      if (patch.fgOffsetY !== undefined) lockedBgPatch.fgOffsetY = patch.fgOffsetY;
+      if (patch.fgRotation !== undefined) lockedBgPatch.fgRotation = patch.fgRotation;
+      const hasLockedTransform = Object.keys(lockedBgPatch).length > 0;
+
+      setScenes((prevScenes) =>
+        prevScenes.map((s) => {
+          if (s.id === activeSceneId) {
+            return { ...s, background: { ...s.background, ...patch } };
+          }
+          if (scenePositionLocked && hasLockedTransform) {
+            return { ...s, background: { ...s.background, ...lockedBgPatch } };
+          }
+          return s;
+        })
+      );
+    },
+    [activeSceneId, scenePositionLocked]
+  );
 
   const handleSetCustomBgImage = (dataUrl: string | null): boolean => {
-    let persisted = true;
-    try {
-      if (dataUrl) {
-        localStorage.setItem(STORAGE_KEYS.customBgImage, dataUrl);
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.customBgImage);
-      }
-    } catch {
-      persisted = false;
-    }
-    setCustomBgImage(dataUrl);
-    if (dataUrl) {
-      setBackground((prev) => ({
-        ...prev,
-        preset: 'custom_image',
-        scale: 1,
-        offsetX: 0,
-        offsetY: 0,
-        rotation: 0,
-      }));
-    } else {
-      setBackground((prev) =>
-        prev.preset === 'custom_image' ? { ...prev, preset: 'podcast_studio' } : prev
-      );
+    const persisted = persistSceneMediaItem(activeSceneId, 'bg', dataUrl);
+    setSceneMedia((prev) => ({
+      ...prev,
+      [activeSceneId]: { ...(prev[activeSceneId] || { bg: null, fg: null }), bg: dataUrl },
+    }));
+    const patch: Partial<BackgroundConfig> = dataUrl
+      ? scenePositionLocked
+        ? { preset: 'custom_image' }
+        : {
+            preset: 'custom_image',
+            scale: 1,
+            offsetX: 0,
+            offsetY: 0,
+            rotation: 0,
+          }
+      : background.preset === 'custom_image'
+        ? { preset: 'podcast_studio' }
+        : {};
+    if (Object.keys(patch).length > 0) {
+      handleUpdateBackground(patch);
     }
     return persisted;
   };
 
   const handleSetCustomFgImage = (dataUrl: string | null): boolean => {
-    let persisted = true;
-    try {
-      if (dataUrl) {
-        localStorage.setItem(STORAGE_KEYS.customFgImage, dataUrl);
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.customFgImage);
-      }
-    } catch {
-      persisted = false;
-    }
-    setCustomFgImage(dataUrl);
+    const persisted = persistSceneMediaItem(activeSceneId, 'fg', dataUrl);
+    setSceneMedia((prev) => ({
+      ...prev,
+      [activeSceneId]: { ...(prev[activeSceneId] || { bg: null, fg: null }), fg: dataUrl },
+    }));
     if (dataUrl) {
-      setBackground((prev) => ({
-        ...prev,
-        fgVisible: true,
-        fgScale: 1,
-        fgOffsetX: 0,
-        fgOffsetY: 0,
-        fgRotation: 0,
-      }));
+      handleUpdateBackground(
+        scenePositionLocked
+          ? { fgVisible: true }
+          : {
+              fgVisible: true,
+              fgScale: 1,
+              fgOffsetX: 0,
+              fgOffsetY: 0,
+              fgRotation: 0,
+            }
+      );
+      handleUpdateActiveSceneLayers({ showForeground: true });
     }
     return persisted;
   };
@@ -831,8 +1397,6 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       return (
         <BackgroundPanel
           background={background}
-          customBgImage={customBgImage}
-          customFgImage={customFgImage}
           isRecording={recorder.isRecording}
           recordingSeconds={recorder.recordingSeconds}
           recordError={recorder.recordError}
@@ -841,11 +1405,51 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           onOpenExtCam={() => setShowExtCamModal(true)}
           onOpenDownloadApk={showBrowserApkMenu ? () => setShowDownloadApkModal(true) : undefined}
           onChange={handleUpdateBackground}
+          onSnapshot={() => recorder.takeSnapshot(avatar.name.trim() || 'Avatar')}
+          onToggleRecord={() => recorder.toggleRecording(avatar.name.trim() || 'Avatar')}
+        />
+      );
+    }
+    if (tab === 'scene') {
+      const sceneMediaFlags: Record<SceneId, { hasBg: boolean; hasFg: boolean }> = {
+        scene_1: {
+          hasBg: Boolean(sceneMedia.scene_1?.bg),
+          hasFg: Boolean(sceneMedia.scene_1?.fg),
+        },
+        scene_2: {
+          hasBg: Boolean(sceneMedia.scene_2?.bg),
+          hasFg: Boolean(sceneMedia.scene_2?.fg),
+        },
+        scene_3: {
+          hasBg: Boolean(sceneMedia.scene_3?.bg),
+          hasFg: Boolean(sceneMedia.scene_3?.fg),
+        },
+      };
+      return (
+        <ScenePanel
+          scenes={scenes}
+          activeSceneId={activeSceneId}
+          activeLayers={activeSceneLayers}
+          avatar={avatar}
+          background={background}
+          customBgImage={customBgImage}
+          customFgImage={customFgImage}
+          sceneMediaFlags={sceneMediaFlags}
+          transition={sceneTransition}
+          scenePositionLocked={scenePositionLocked}
+          onToggleScenePositionLock={() => setScenePositionLocked((v) => !v)}
+          onSelectScene={handleApplyScene}
+          onSaveCurrentToScene={handleSaveCurrentToScene}
+          onRenameScene={handleRenameScene}
+          onResetScene={handleResetScene}
+          onUpdateLayers={handleUpdateActiveSceneLayers}
+          onUpdateAvatar={handleUpdateAvatar}
+          onChangeBackground={handleUpdateBackground}
           onSaveBackground={flushPresetsToStorage}
           onSetCustomBgImage={handleSetCustomBgImage}
           onSetCustomFgImage={handleSetCustomFgImage}
-          onSnapshot={() => recorder.takeSnapshot(avatar.name.trim() || 'Avatar')}
-          onToggleRecord={() => recorder.toggleRecording(avatar.name.trim() || 'Avatar')}
+          onUpdateTransition={handleUpdateTransition}
+          onTestTransition={handleTestTransition}
         />
       );
     }
@@ -873,6 +1477,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     avatar: 'Kustom Avatar',
     tracking: 'Kamera',
     background: 'Latar & Ekspor',
+    scene: 'Kustomisasi Scene',
   };
 
   const navItems: {
@@ -885,31 +1490,37 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       id: 'stage',
       label: 'Panggung',
       shortLabel: 'Panggung',
-      icon: <Sparkles className="h-[20px] w-[20px]" />,
+      icon: <Sparkles className="h-[15px] w-[15px]" />,
     },
     {
       id: 'live',
       label: 'Live TikTok',
       shortLabel: 'Live',
-      icon: <Radio className="h-[20px] w-[20px]" />,
+      icon: <Radio className="h-[15px] w-[15px]" />,
     },
     {
       id: 'avatar',
       label: 'Avatar',
       shortLabel: 'Avatar',
-      icon: <UserRound className="h-[20px] w-[20px]" />,
+      icon: <UserRound className="h-[15px] w-[15px]" />,
     },
     {
       id: 'tracking',
       label: 'Kamera',
       shortLabel: 'Kamera',
-      icon: <Camera className="h-[20px] w-[20px]" />,
+      icon: <Camera className="h-[15px] w-[15px]" />,
     },
     {
       id: 'background',
       label: 'Latar',
       shortLabel: 'Latar',
-      icon: <ImageIcon className="h-[20px] w-[20px]" />,
+      icon: <ImageIcon className="h-[15px] w-[15px]" />,
+    },
+    {
+      id: 'scene',
+      label: 'Scene',
+      shortLabel: 'Scene',
+      icon: <SlidersHorizontal className="h-[15px] w-[15px]" />,
     },
   ];
 
@@ -924,18 +1535,18 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       />
       {!effectiveFullscreen && <OfflineIndicator />}
 
-      {/* Top Navigation Bar (Compact 52px, 3-zone contract) */}
+      {/* Top Navigation Bar (Compact 40px, 3-zone contract) */}
       {!effectiveFullscreen && (
-        <header className="z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-white/8 bg-canvas/95 px-3 backdrop-blur-md sm:gap-4 sm:px-4 lg:gap-8 lg:px-6">
+        <header className="z-30 flex h-[40px] shrink-0 items-center justify-between gap-1.5 border-b border-white/8 bg-canvas/95 px-2.5 backdrop-blur-md sm:gap-3 sm:px-3.5 lg:gap-6 lg:px-5">
           {/* Zone 1: Brand wordmark */}
-          <span className="font-display text-lg font-bold tracking-tight text-[#F4F5F7] whitespace-nowrap shrink-0">
+          <span className="font-display text-sm font-bold tracking-tight text-[#F4F5F7] whitespace-nowrap shrink-0 sm:text-base">
             Taktikin
           </span>
 
           {/* Zone 2: Desktop single-line tab nav */}
           <nav
             aria-label="Navigasi Studio"
-            className="hidden items-center gap-6 text-sm font-medium lg:flex"
+            className="hidden items-center gap-4 text-xs font-medium lg:flex"
           >
             {navItems.map((item) => {
               const active = !showSettingsModal && activeTab === item.id;
@@ -943,7 +1554,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative py-3 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`relative py-2.5 transition-colors whitespace-nowrap shrink-0 ${
                     active ? 'text-white' : 'text-[#9AA0AD] hover:text-white'
                   }`}
                 >
@@ -959,7 +1570,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               onClick={() => setShowSettingsModal(true)}
               aria-label="Setting"
               title="Setting"
-              className={`relative py-3 transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative py-2.5 transition-colors whitespace-nowrap shrink-0 ${
                 showSettingsModal ? 'text-white' : 'text-[#9AA0AD] hover:text-white'
               }`}
             >
@@ -971,12 +1582,12 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           </nav>
 
           {/* Zone 3: Floating PiP, browser APK download & Primary camera action */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {systemPip.canUseSystemPip && (
               <button
                 type="button"
                 onClick={() => void systemPip.toggleSystemPip()}
-                className={`inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border transition-colors shrink-0 active:scale-[0.98] ${
+                className={`inline-flex h-[28px] w-[28px] items-center justify-center rounded-md border transition-colors shrink-0 active:scale-[0.98] ${
                   systemPip.isSystemPipActive
                     ? 'border-accent/60 bg-accent/18 text-accent-soft'
                     : 'border-white/15 bg-white/8 text-[#F4F5F7] hover:border-accent/60 hover:bg-accent/15 hover:text-white'
@@ -984,18 +1595,18 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                 title="PiP di atas aplikasi lain"
                 aria-label="PiP di atas aplikasi lain"
               >
-                <PictureInPicture2 className="h-4 w-4" />
+                <PictureInPicture2 className="h-3.5 w-3.5" />
               </button>
             )}
             {showBrowserApkMenu && (
               <button
                 type="button"
                 onClick={() => setShowDownloadApkModal(true)}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/8 px-2.5 text-xs font-semibold text-[#F4F5F7] transition-colors hover:border-accent/60 hover:bg-accent/15 hover:text-white whitespace-nowrap shrink-0 active:scale-[0.98] sm:px-3"
+                className="inline-flex min-h-[28px] items-center gap-1 rounded-md border border-white/15 bg-white/8 px-2 text-[10px] font-semibold text-[#F4F5F7] transition-colors hover:border-accent/60 hover:bg-accent/15 hover:text-white whitespace-nowrap shrink-0 active:scale-[0.98] sm:px-2.5"
                 title="Download Aplikasi Android (APK)"
                 aria-label="Download APK Android"
               >
-                <Download className="h-3.5 w-3.5 text-accent" />
+                <Download className="h-3 w-3 text-accent" />
                 <span className="sm:hidden">APK</span>
                 <span className="hidden sm:inline">Download APK</span>
               </button>
@@ -1005,7 +1616,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             </div>
             <button
               onClick={handleToggleCamera}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] sm:gap-2 sm:px-3.5 ${
+              className={`inline-flex min-h-[28px] items-center gap-1 rounded-md px-2 text-[10px] font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] sm:gap-1.5 sm:px-2.5 ${
                 isStreamingActive
                   ? 'bg-surface-hover text-white hover:bg-[#353B48]'
                   : 'bg-accent text-accent-ink hover:bg-accent-hover'
@@ -1013,12 +1624,12 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             >
               {isStreamingActive ? (
                 <>
-                  <CameraOff className="h-3.5 w-3.5" />
+                  <CameraOff className="h-3 w-3" />
                   <span>Stop</span>
                 </>
               ) : (
                 <>
-                  <Camera className="h-3.5 w-3.5" />
+                  <Camera className="h-3 w-3" />
                   <span className="sm:hidden">Kamera</span>
                   <span className="hidden sm:inline">Aktifkan Kamera</span>
                 </>
@@ -1096,10 +1707,15 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               calibrationStatus={tracker.calibrationStatus}
               isFullscreen={effectiveFullscreen}
               isSystemPip={systemPip.isNativePip}
+              pipShape={trackingSettings.pipShape}
+              pipSize={trackingSettings.pipSize}
               isRecording={recorder.isRecording}
               recordingSeconds={recorder.recordingSeconds}
               isExtCamBroadcasting={isExtCamBroadcasting}
-              showOverlays={persona.showOverlays}
+              showOverlays={persona.showOverlays && activeSceneLayers.showOverlays}
+              sceneLayers={activeSceneLayers}
+              sceneTransition={sceneTransition}
+              sceneSwitchSeq={sceneSwitchSeq}
               activeGiftAlert={live.activeGiftAlert}
               stageCaption={live.stageCaption}
               onDismissCaption={live.clearCaption}
@@ -1110,37 +1726,43 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               onOpenExtCam={() => setShowExtCamModal(true)}
             />
 
-            {/* Round frosted-glass Mode, Bicara Cepat & Ekspresi floating buttons & popovers
-                (Auto-hides to right edge when unused on mobile web & Android APK only) */}
+            {/* Round frosted-glass Mode, Bicara Cepat, Scene & Ekspresi floating buttons & popovers
+                (Scene stacked vertically above Ekspresi; auto-hides to right edge when unused on mobile/Android) */}
             {!effectiveFullscreen && (() => {
               const dockVisible =
-                mobileEdgeDockOpen || showModeMenu || showQuickSpeakMenu || showExpressionMenu;
+                mobileEdgeDockOpen ||
+                showModeMenu ||
+                showQuickSpeakMenu ||
+                showSceneMenu ||
+                showExpressionMenu;
+              const activeSceneNumber =
+                activeSceneId === 'scene_1' ? '1' : activeSceneId === 'scene_2' ? '2' : '3';
               const hasActiveState =
                 liveMode === 'ai' || live.isSpeaking || expression !== 'neutral';
               return (
                 <div
                   ref={floatingMenuRef}
-                  className={`absolute bottom-3 z-20 flex flex-col items-end gap-2 ${
-                    isAndroidEdgeMode ? 'right-0' : 'right-0 lg:right-3'
+                  className={`absolute bottom-2 z-20 flex flex-col items-end gap-1.5 ${
+                    isAndroidEdgeMode ? 'right-0' : 'right-0 lg:right-2'
                   }`}
                 >
                   {showModeMenu && (
                     <div
                       role="menu"
                       aria-label="Pilih mode siaran"
-                      className={`w-[196px] rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl ${
-                        isAndroidEdgeMode ? 'mr-3' : 'mr-3 lg:mr-0'
+                      className={`w-[168px] rounded-xl border border-white/15 bg-[#12151C]/75 p-1.5 shadow-2xl backdrop-blur-xl ${
+                        isAndroidEdgeMode ? 'mr-2' : 'mr-2 lg:mr-0'
                       }`}
                     >
-                      <div className="mb-1.5 flex items-center justify-between px-1">
-                        <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+                      <div className="mb-1 flex items-center justify-between px-1">
+                        <span className="text-[9px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
                           Mode Live
                         </span>
-                        <span className="text-[10px] text-accent-soft">
+                        <span className="text-[9px] text-accent-soft">
                           {liveMode === 'ai' ? 'AI' : 'Human'}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-2 gap-1">
                         <button
                           type="button"
                           role="menuitemradio"
@@ -1149,13 +1771,13 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                             setLiveMode('ai');
                             setShowModeMenu(false);
                           }}
-                          className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-2 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
+                          className={`flex min-h-[28px] items-center justify-center gap-1 rounded-lg px-1.5 text-[10px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
                             liveMode === 'ai'
                               ? 'bg-accent text-accent-ink shadow-sm'
                               : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
                           }`}
                         >
-                          <Bot className="h-3.5 w-3.5 shrink-0" />
+                          <Bot className="h-3 w-3 shrink-0" />
                           <span>Mode AI</span>
                         </button>
                         <button
@@ -1166,13 +1788,13 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                             setLiveMode('human');
                             setShowModeMenu(false);
                           }}
-                          className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-2 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
+                          className={`flex min-h-[28px] items-center justify-center gap-1 rounded-lg px-1.5 text-[10px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
                             liveMode === 'human'
                               ? 'bg-accent text-accent-ink shadow-sm'
                               : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
                           }`}
                         >
-                          <UserRound className="h-3.5 w-3.5 shrink-0" />
+                          <UserRound className="h-3 w-3 shrink-0" />
                           <span>Human</span>
                         </button>
                       </div>
@@ -1182,20 +1804,20 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                     <div
                       role="menu"
                       aria-label="Bicara cepat ke penonton"
-                      className={`w-[min(264px,calc(100vw-24px))] rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl ${
-                        isAndroidEdgeMode ? 'mr-3' : 'mr-3 lg:mr-0'
+                      className={`w-[min(228px,calc(100vw-20px))] rounded-xl border border-white/15 bg-[#12151C]/75 p-1.5 shadow-2xl backdrop-blur-xl ${
+                        isAndroidEdgeMode ? 'mr-2' : 'mr-2 lg:mr-0'
                       }`}
                     >
-                      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-                        <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
-                          <Zap className="h-3 w-3 text-accent" />
+                      <div className="mb-1 flex items-center justify-between gap-2 px-1">
+                        <span className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+                          <Zap className="h-2.5 w-2.5 text-accent" />
                           <span>Bicara Cepat</span>
                         </span>
                         {live.isSpeaking && (
                           <button
                             type="button"
                             onClick={live.stopSpeaking}
-                            className="text-[10px] font-semibold text-accent-soft hover:text-white"
+                            className="text-[9px] font-semibold text-accent-soft hover:text-white"
                           >
                             Hentikan
                           </button>
@@ -1213,7 +1835,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                           });
                           setStageQuickSpeakText('');
                         }}
-                        className="mb-1.5 flex items-center gap-1.5"
+                        className="mb-1 flex items-center gap-1"
                       >
                         <input
                           type="text"
@@ -1222,20 +1844,20 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                           onChange={(e) => setStageQuickSpeakText(e.target.value)}
                           placeholder="Ketik ucapan..."
                           aria-label="Ketik ucapan untuk penonton"
-                          className="h-9 min-w-0 flex-1 rounded-xl border border-white/12 bg-canvas/70 px-2.5 text-[11px] text-white placeholder:text-[#8E96A4] focus:border-accent focus:outline-none"
+                          className="h-7 min-w-0 flex-1 rounded-lg border border-white/12 bg-canvas/70 px-2 text-[10px] text-white placeholder:text-[#8E96A4] focus:border-accent focus:outline-none"
                         />
                         <button
                           type="submit"
                           disabled={!stageQuickSpeakText.trim()}
                           aria-label="Ucapkan"
                           title="Ucapkan"
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-sm transition-colors hover:bg-accent-hover active:scale-95 disabled:opacity-45"
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-ink shadow-sm transition-colors hover:bg-accent-hover active:scale-95 disabled:opacity-45"
                         >
-                          <Volume2 className="h-4 w-4" />
+                          <Volume2 className="h-3.5 w-3.5" />
                         </button>
                       </form>
 
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-2 gap-1">
                         {[
                           {
                             label: 'Sapa Baru',
@@ -1275,7 +1897,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                               });
                               setShowQuickSpeakMenu(false);
                             }}
-                            className="min-h-[34px] truncate rounded-xl border border-white/10 bg-white/8 px-2 text-[11px] font-medium text-[#E4E7EC] transition-colors hover:bg-white/15 hover:text-white active:scale-95"
+                            className="min-h-[26px] truncate rounded-lg border border-white/10 bg-white/8 px-1.5 text-[10px] font-medium text-[#E4E7EC] transition-colors hover:bg-white/15 hover:text-white active:scale-95"
                           >
                             {q.label}
                           </button>
@@ -1284,23 +1906,94 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                     </div>
                   )}
 
+                  {showSceneMenu && (
+                    <div
+                      role="menu"
+                      aria-label="Pilih Scene tampilan"
+                      className={`w-[190px] rounded-xl border border-white/15 bg-[#12151C]/75 p-1.5 shadow-2xl backdrop-blur-xl ${
+                        isAndroidEdgeMode ? 'mr-2' : 'mr-2 lg:mr-0'
+                      }`}
+                    >
+                      <div className="mb-1 flex items-center justify-between px-1">
+                        <span className="text-[9px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+                          Scene
+                        </span>
+                        <span className="truncate max-w-[96px] text-[9px] text-accent-soft">
+                          {activeScene?.label || `Scene ${activeSceneNumber}`}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        {scenes.map((scene, idx) => {
+                          const active = activeSceneId === scene.id;
+                          return (
+                            <button
+                              key={scene.id}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={active}
+                              onClick={() => handleApplyScene(scene.id)}
+                              className={`flex min-h-[30px] items-center justify-between gap-1.5 rounded-lg px-2 text-[10px] font-medium transition-colors active:scale-[0.98] ${
+                                active
+                                  ? 'bg-accent text-accent-ink shadow-sm'
+                                  : 'border border-white/10 bg-white/8 text-[#E4E7EC] hover:bg-white/15 hover:text-white'
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  className={`font-mono-num flex h-4 w-4 shrink-0 items-center justify-center rounded text-[9px] font-bold ${
+                                    active ? 'bg-black/20 text-accent-ink' : 'bg-white/12 text-white'
+                                  }`}
+                                >
+                                  {idx + 1}
+                                </span>
+                                <span className="truncate font-semibold">{scene.label}</span>
+                              </span>
+                              <span className="flex shrink-0 items-center gap-1">
+                                <span
+                                  className="h-2 w-2 rounded-full border border-white/25"
+                                  style={{ backgroundColor: scene.avatar.hairColor }}
+                                />
+                                <span
+                                  className="h-2 w-2 rounded-full border border-white/25"
+                                  style={{ backgroundColor: scene.avatar.accessoryColor }}
+                                />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveCurrentToScene(activeSceneId)}
+                        className="mt-1 flex min-h-[26px] w-full items-center justify-center gap-1 rounded-lg border border-white/12 bg-canvas/70 px-1.5 text-[10px] font-medium text-[#E4E7EC] transition-colors hover:border-accent/50 hover:text-white active:scale-[0.98]"
+                      >
+                        <Save className="h-3 w-3 text-accent shrink-0" />
+                        <span className="truncate">
+                          {sceneSavedFlash
+                            ? `Tersimpan di ${activeScene?.label || `Scene ${activeSceneNumber}`}!`
+                            : `Simpan ke ${activeScene?.label || `Scene ${activeSceneNumber}`}`}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
                   {showExpressionMenu && (
                     <div
                       role="menu"
                       aria-label="Pilih ekspresi"
-                      className={`w-[188px] rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl ${
-                        isAndroidEdgeMode ? 'mr-3' : 'mr-3 lg:mr-0'
+                      className={`w-[162px] rounded-xl border border-white/15 bg-[#12151C]/75 p-1.5 shadow-2xl backdrop-blur-xl ${
+                        isAndroidEdgeMode ? 'mr-2' : 'mr-2 lg:mr-0'
                       }`}
                     >
-                      <div className="mb-1.5 flex items-center justify-between px-1">
-                        <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+                      <div className="mb-1 flex items-center justify-between px-1">
+                        <span className="text-[9px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
                           Ekspresi
                         </span>
-                        <span className="text-[10px] text-accent-soft">
+                        <span className="text-[9px] text-accent-soft">
                           {EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-2 gap-1">
                         {EXPRESSION_OPTIONS.map((exp) => {
                           const active = expression === exp.id;
                           return (
@@ -1314,7 +2007,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                                 setExpression(exp.id);
                                 setShowExpressionMenu(false);
                               }}
-                              className={`min-h-[34px] rounded-xl px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
+                              className={`min-h-[26px] rounded-lg px-2 text-[10px] font-medium transition-colors whitespace-nowrap active:scale-95 ${
                                 exp.id === 'neutral' ? 'col-span-2' : ''
                               } ${
                                 active
@@ -1330,8 +2023,8 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                     </div>
                   )}
 
-                  {/* Row containing the two round frosted buttons + edge handle (mobile/Android) */}
-                  <div className="relative flex items-center">
+                  {/* Row containing floating buttons (Scene stacked vertically above Ekspresi) + edge handle */}
+                  <div className="relative flex items-end">
                     {/* Edge reveal handle tab — shown only when tucked on mobile/Android */}
                     <button
                       type="button"
@@ -1349,7 +2042,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                       }}
                       aria-label="Tampilkan tombol cepat"
                       title="Tampilkan Bicara Cepat & Ekspresi"
-                      className={`absolute bottom-0 right-0 flex h-12 w-6 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-canvas/45 text-[#E4E7EC] shadow-lg backdrop-blur-md transition-all duration-300 ease-out active:scale-95 ${
+                      className={`absolute bottom-0 right-0 flex h-9 w-5 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-canvas/45 text-[#E4E7EC] shadow-lg backdrop-blur-md transition-all duration-300 ease-out active:scale-95 ${
                         isAndroidEdgeMode ? '' : 'lg:hidden'
                       } ${
                         dockVisible
@@ -1357,16 +2050,16 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                           : 'pointer-events-auto translate-x-0 opacity-100'
                       }`}
                     >
-                      <ChevronLeft className="h-4 w-4" />
+                      <ChevronLeft className="h-3.5 w-3.5" />
                       {hasActiveState && (
                         <span
-                          className="absolute left-1.5 top-2 h-1.5 w-1.5 rounded-full bg-accent"
+                          className="absolute left-1 top-1.5 h-1.5 w-1.5 rounded-full bg-accent"
                           aria-hidden="true"
                         />
                       )}
                     </button>
 
-                    {/* Floating button pair — slides neatly off right edge on mobile/Android */}
+                    {/* Floating button group — slides neatly off right edge on mobile/Android */}
                     <div
                       onTouchStart={(e) => {
                         edgeSwipeStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -1377,12 +2070,13 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         edgeSwipeStartXRef.current = null;
                         if (startX !== null && endX !== null && endX - startX > 28) {
                           setShowExpressionMenu(false);
+                          setShowSceneMenu(false);
                           setShowQuickSpeakMenu(false);
                           setShowModeMenu(false);
                           setMobileEdgeDockOpen(false);
                         }
                       }}
-                      className={`flex items-center gap-2 transition-all duration-300 ease-out ${
+                      className={`flex items-end gap-1.5 transition-all duration-300 ease-out ${
                         isAndroidEdgeMode
                           ? dockVisible
                             ? 'translate-x-0 opacity-100 pointer-events-auto'
@@ -1397,25 +2091,26 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         onClick={() => {
                           setMobileEdgeDockOpen(true);
                           setShowQuickSpeakMenu(false);
+                          setShowSceneMenu(false);
                           setShowExpressionMenu(false);
                           setShowModeMenu((prev) => !prev);
                         }}
                         aria-expanded={showModeMenu}
                         aria-label="Mode Live"
                         title={`Mode Live: ${liveMode === 'ai' ? 'Mode AI' : 'Mode Human'}`}
-                        className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
+                        className={`relative flex h-9 w-9 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
                           showModeMenu || liveMode === 'ai'
                             ? 'border-accent/65 bg-canvas/55 text-white'
                             : 'border-white/25 bg-canvas/40 text-[#F4F5F7] hover:bg-canvas/60'
                         }`}
                       >
                         {liveMode === 'ai' ? (
-                          <Bot className="h-5 w-5" />
+                          <Bot className="h-4 w-4" />
                         ) : (
-                          <UserRound className="h-5 w-5" />
+                          <UserRound className="h-4 w-4" />
                         )}
                         <span
-                          className={`absolute right-2 top-2 h-2 w-2 rounded-full ring-2 ring-canvas/70 ${
+                          className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full ring-1 ring-canvas/70 ${
                             liveMode === 'ai' ? 'bg-accent' : 'bg-emerald-400'
                           }`}
                           aria-hidden="true"
@@ -1427,69 +2122,102 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                         onClick={() => {
                           setMobileEdgeDockOpen(true);
                           setShowModeMenu(false);
+                          setShowSceneMenu(false);
                           setShowExpressionMenu(false);
                           setShowQuickSpeakMenu((prev) => !prev);
                         }}
                         aria-expanded={showQuickSpeakMenu}
                         aria-label="Bicara Cepat"
                         title="Bicara Cepat ke Penonton"
-                        className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
+                        className={`relative flex h-9 w-9 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
                           showQuickSpeakMenu || live.isSpeaking
                             ? 'border-accent/65 bg-canvas/55 text-white'
                             : 'border-white/25 bg-canvas/40 text-[#F4F5F7] hover:bg-canvas/60'
                         }`}
                       >
-                        <Zap className="h-5 w-5" />
+                        <Zap className="h-4 w-4" />
                         {live.isSpeaking && (
                           <span
-                            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent ring-2 ring-canvas/70"
+                            className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent ring-1 ring-canvas/70"
                             aria-hidden="true"
                           />
                         )}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMobileEdgeDockOpen(true);
-                          setShowModeMenu(false);
-                          setShowQuickSpeakMenu(false);
-                          setShowExpressionMenu((prev) => !prev);
-                        }}
-                        aria-expanded={showExpressionMenu}
-                        aria-label="Ekspresi"
-                        title={`Ekspresi: ${EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}`}
-                        className={`relative flex h-12 w-12 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
-                          showExpressionMenu || expression !== 'neutral'
-                            ? 'border-accent/65 bg-canvas/55 text-white'
-                            : 'border-white/25 bg-canvas/40 text-[#F4F5F7] hover:bg-canvas/60'
-                        }`}
-                      >
-                        <Smile className="h-5 w-5" />
-                        {expression !== 'neutral' && (
+                      {/* Vertical column: Scene (3 slot) stacked directly above Ekspresi */}
+                      <div className="flex flex-col items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileEdgeDockOpen(true);
+                            setShowModeMenu(false);
+                            setShowQuickSpeakMenu(false);
+                            setShowExpressionMenu(false);
+                            setShowSceneMenu((prev) => !prev);
+                          }}
+                          aria-expanded={showSceneMenu}
+                          aria-label="Scene"
+                          title={`Scene: ${activeScene?.label || `Scene ${activeSceneNumber}`}`}
+                          className={`relative flex h-9 w-9 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
+                            showSceneMenu || activeTab === 'scene'
+                              ? 'border-accent/65 bg-canvas/55 text-white'
+                              : 'border-white/25 bg-canvas/40 text-[#F4F5F7] hover:bg-canvas/60'
+                          }`}
+                        >
+                          <LayoutGrid className="h-4 w-4" />
                           <span
-                            className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent ring-2 ring-canvas/70"
+                            className="font-mono-num absolute right-0.5 top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-accent px-0.5 text-[8px] font-bold leading-none text-accent-ink ring-1 ring-canvas/75"
                             aria-hidden="true"
-                          />
-                        )}
-                      </button>
+                          >
+                            {activeSceneNumber}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileEdgeDockOpen(true);
+                            setShowModeMenu(false);
+                            setShowQuickSpeakMenu(false);
+                            setShowSceneMenu(false);
+                            setShowExpressionMenu((prev) => !prev);
+                          }}
+                          aria-expanded={showExpressionMenu}
+                          aria-label="Ekspresi"
+                          title={`Ekspresi: ${EXPRESSION_OPTIONS.find((e) => e.id === expression)?.label || 'Normal'}`}
+                          className={`relative flex h-9 w-9 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition-all active:scale-95 ${
+                            showExpressionMenu || expression !== 'neutral'
+                              ? 'border-accent/65 bg-canvas/55 text-white'
+                              : 'border-white/25 bg-canvas/40 text-[#F4F5F7] hover:bg-canvas/60'
+                          }`}
+                        >
+                          <Smile className="h-4 w-4" />
+                          {expression !== 'neutral' && (
+                            <span
+                              className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent ring-1 ring-canvas/70"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      </div>
 
                       {/* Edge tuck button — mobile/Android only */}
                       <button
                         type="button"
                         onClick={() => {
                           setShowModeMenu(false);
+                          setShowSceneMenu(false);
                           setShowExpressionMenu(false);
                           setShowQuickSpeakMenu(false);
                           setMobileEdgeDockOpen(false);
                         }}
                         aria-label="Sembunyikan tombol cepat"
                         title="Sembunyikan ke samping"
-                        className={`flex h-10 w-6 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-canvas/40 text-[#C8CDD8] shadow-md backdrop-blur-md transition-colors hover:bg-canvas/60 hover:text-white active:scale-95 ${
+                        className={`flex h-8 w-5 items-center justify-center rounded-l-full border border-r-0 border-white/20 bg-canvas/40 text-[#C8CDD8] shadow-md backdrop-blur-md transition-colors hover:bg-canvas/60 hover:text-white active:scale-95 ${
                           isAndroidEdgeMode ? '' : 'lg:hidden'
                         }`}
                       >
-                        <ChevronRight className="h-3.5 w-3.5" />
+                        <ChevronRight className="h-3 w-3" />
                       </button>
                     </div>
                   </div>
@@ -1499,17 +2227,17 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           </div>
 
           {/* Spacer for fixed mobile bottom tab bar */}
-          {!effectiveFullscreen && <div className="h-16 shrink-0 lg:hidden pb-safe" />}
+          {!effectiveFullscreen && <div className="h-12 shrink-0 lg:hidden pb-safe" />}
         </main>
 
         {/* Desktop Right Inspector Dock */}
         {!effectiveFullscreen && (
-          <aside className="hidden w-[380px] shrink-0 flex-col border-l border-white/8 bg-surface lg:flex">
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/8 px-5">
-              <h2 className="font-display text-sm font-semibold text-[#F4F5F7]">
+          <aside className="hidden w-[296px] shrink-0 flex-col border-l border-white/8 bg-surface lg:flex">
+            <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/8 px-3">
+              <h2 className="font-display text-xs font-semibold text-[#F4F5F7]">
                 {panelTitle[activeTab]}
               </h2>
-              <span className="text-xs text-[#6C7280]">
+              <span className="text-[10px] text-[#6C7280]">
                 {activeTab === 'live'
                   ? liveMode === 'ai'
                     ? 'Mode AI'
@@ -1517,14 +2245,14 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                   : avatar.name.trim() || 'Avatar'}
               </span>
             </div>
-            <div className="studio-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <div className="studio-scroll min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
               {renderPanelContent(activeTab)}
             </div>
           </aside>
         )}
       </div>
 
-      {/* Auto Floating PiP when mobile menu sheet covers the avatar */}
+      {/* Clean live preview above mobile bottom sheet whenever a menu is open */}
       {showAutoPip && (
         <FloatingAvatarPip
           sourceCanvasRef={canvasRef}
@@ -1532,6 +2260,9 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           isSpeaking={live.isSpeaking}
           hasGiftAlert={Boolean(live.activeGiftAlert)}
           label={avatar.name.trim() || 'Avatar'}
+          isTransparentBg={background.preset === 'transparent'}
+          pipShape={trackingSettings.pipShape}
+          pipSize={trackingSettings.pipSize}
           canUseSystemPip={systemPip.canUseSystemPip}
           isSystemPipActive={systemPip.isSystemPipActive}
           onEnterSystemPip={() => void systemPip.toggleSystemPip()}
@@ -1545,14 +2276,14 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
 
       {/* Mobile Slide-Up Bottom Sheet */}
       {!effectiveFullscreen && mobileSheetTab && (
-        <div className="fixed inset-x-0 bottom-16 z-30 flex max-h-[60vh] flex-col rounded-t-3xl border-t border-white/10 bg-surface/98 shadow-2xl backdrop-blur-lg lg:hidden">
-          <div className="flex shrink-0 flex-col items-center border-b border-white/8 px-4 pb-3 pt-2.5">
-            <div className="mb-2 h-1 w-10 rounded-full bg-white/20" />
+        <div className="fixed inset-x-0 bottom-12 z-30 flex max-h-[48vh] flex-col rounded-t-2xl border-t border-white/10 bg-surface/98 shadow-2xl backdrop-blur-lg lg:hidden">
+          <div className="flex shrink-0 flex-col items-center border-b border-white/8 px-3 pb-1.5 pt-1.5">
+            <div className="mb-1 h-0.5 w-8 rounded-full bg-white/20" />
             <div className="flex w-full items-center justify-between">
-              <h2 className="font-display text-sm font-semibold text-[#F4F5F7]">
+              <h2 className="font-display text-xs font-semibold text-[#F4F5F7]">
                 {panelTitle[mobileSheetTab]}
               </h2>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5">
                 <button
                   onClick={() => {
                     if (!trackingSettings.autoPip) {
@@ -1564,27 +2295,27 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                       setPipDismissed(true);
                     }
                   }}
-                  className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+                  className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
                     showAutoPip
                       ? 'bg-accent/15 text-accent-soft'
                       : 'text-[#9AA0AD] hover:bg-white/8 hover:text-white'
                   }`}
-                  aria-label={showAutoPip ? 'Sembunyikan PiP' : 'Tampilkan PiP'}
-                  title={showAutoPip ? 'Sembunyikan PiP' : 'Tampilkan PiP'}
+                  aria-label={showAutoPip ? 'Sembunyikan preview bersih' : 'Tampilkan preview bersih'}
+                  title={showAutoPip ? 'Sembunyikan preview bersih' : 'Tampilkan preview bersih'}
                 >
-                  <PictureInPicture2 className="h-4 w-4" />
+                  <PictureInPicture2 className="h-3.5 w-3.5" />
                 </button>
                 <button
                   onClick={() => setMobileSheetTab(null)}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[#9AA0AD] hover:bg-white/8 hover:text-white"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-[#9AA0AD] hover:bg-white/8 hover:text-white"
                   aria-label="Tutup panel"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
           </div>
-          <div className="studio-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
+          <div className="studio-scroll min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
             {renderPanelContent(mobileSheetTab)}
           </div>
         </div>
@@ -1594,7 +2325,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       {!effectiveFullscreen && (
         <nav
           aria-label="Navigasi Bawah"
-          className="fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-6 items-center border-t border-white/8 bg-canvas/95 backdrop-blur-md lg:hidden pb-safe"
+          className="fixed bottom-0 left-0 right-0 z-40 grid h-12 grid-cols-7 items-center border-t border-white/8 bg-canvas/95 backdrop-blur-md lg:hidden pb-safe"
         >
           {navItems.map((item) => {
             const active =
@@ -1604,12 +2335,12 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               <button
                 key={item.id}
                 onClick={() => handleMobileTabClick(item.id)}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 px-0.5 transition-colors ${
+                className={`flex min-h-[38px] flex-col items-center justify-center gap-0.5 px-0.5 transition-colors ${
                   active ? 'text-accent' : 'text-[#9AA0AD] hover:text-white'
                 }`}
               >
                 {item.icon}
-                <span className="max-w-full truncate text-[10px] font-medium tracking-tight">
+                <span className="max-w-full truncate text-[8.5px] font-medium tracking-tighter sm:text-[9px]">
                   {item.shortLabel}
                 </span>
               </button>
@@ -1620,12 +2351,12 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
             onClick={() => setShowSettingsModal(true)}
             aria-label="Setting"
             title="Setting"
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 px-0.5 transition-colors ${
+            className={`flex min-h-[38px] flex-col items-center justify-center gap-0.5 px-0.5 transition-colors ${
               showSettingsModal ? 'text-accent' : 'text-[#9AA0AD] hover:text-white'
             }`}
           >
-            <Settings className="h-[20px] w-[20px]" />
-            <span className="max-w-full truncate text-[10px] font-medium tracking-tight">
+            <Settings className="h-[15px] w-[15px]" />
+            <span className="max-w-full truncate text-[8.5px] font-medium tracking-tighter sm:text-[9px]">
               Setting
             </span>
           </button>

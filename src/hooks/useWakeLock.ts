@@ -15,6 +15,7 @@ declare global {
       setSystemBarColor?: (hexColor: string) => void;
       isSystemPipSupported?: () => boolean;
       setSystemPipAuto?: (enabled: boolean) => void;
+      setPipAspectRatio?: (width: number, height: number) => void;
       enterSystemPip?: (width: number, height: number) => boolean;
     };
     __taktikinOnNativePipChange?: (isInPip: boolean) => void;

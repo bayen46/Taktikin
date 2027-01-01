@@ -366,7 +366,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
           <div className="text-xs font-semibold text-[#F4F5F7]">
             {liveMode === 'ai' ? 'Mode AI' : 'Mode Human'}
           </div>
-          <p className="truncate text-[11px] text-[#9AA0AD]">
+          <p className="truncate text-[9.5px] text-[#9AA0AD]">
             {liveMode === 'ai'
               ? 'AI balas komentar & gift otomatis'
               : 'Bicara langsung via kamera & mic'}
@@ -430,7 +430,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
             <span>Koneksi TikTok Live</span>
           </div>
           <span
-            className={`text-[11px] font-medium ${
+            className={`text-[9.5px] font-medium ${
               isTikTokConnected
                 ? 'text-emerald-300'
                 : isTikTokConnecting
@@ -468,13 +468,13 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
               spellCheck={false}
               maxLength={120}
               aria-label="Username TikTok"
-              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-canvas pl-7 pr-3 text-sm text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none disabled:opacity-65"
+              className="min-h-[22px] w-full rounded-xl border border-white/10 bg-canvas pl-7 pr-3 text-sm text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none disabled:opacity-65"
             />
           </div>
           <button
             type="submit"
             disabled={isTikTokConnecting || (!isTikTokConnected && !safeTikTokUsername.trim())}
-            className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors active:scale-[0.98] disabled:opacity-50 ${
+            className={`inline-flex min-h-[22px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors active:scale-[0.98] disabled:opacity-50 ${
               isTikTokConnected
                 ? 'bg-surface-hover text-white hover:bg-[#353B48]'
                 : 'bg-accent text-accent-ink hover:bg-accent-hover'
@@ -509,7 +509,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                 like
               </span>
             </div>
-            <span className="text-[11px] font-medium text-emerald-300">
+            <span className="text-[9.5px] font-medium text-emerald-300">
               Layar tetap menyala
             </span>
           </div>
@@ -517,7 +517,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
 
         {(tiktokStatus.state === 'error' || tiktokStatus.state === 'ended') &&
           tiktokStatus.error && (
-            <div className="rounded-lg border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">
+            <div className="rounded-lg border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-[9.5px] leading-relaxed text-amber-100">
               <p>{tiktokStatus.error}</p>
               {safeTikTokUsername.trim() && (
                 <button
@@ -541,24 +541,24 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
-                      className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-white/15 bg-canvas px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
+                      className="min-h-[29px] min-w-0 flex-1 rounded-lg border border-white/15 bg-canvas px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={recoveryBusy || !recoveryUrl.trim()}
-                      className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+                      className="inline-flex min-h-[29px] shrink-0 items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
                     >
                       {recoveryBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Hubungkan'}
                     </button>
                   </div>
-                  {recoveryError && <p className="text-[11px] text-rose-200">{recoveryError}</p>}
+                  {recoveryError && <p className="text-[9.5px] text-rose-200">{recoveryError}</p>}
                 </form>
               )}
             </div>
           )}
 
         {!isTikTokConnected && !isTikTokConnecting && tiktokStatus.state !== 'error' && (
-          <p className="text-[11px] leading-relaxed text-[#9AA0AD]">
+          <p className="text-[9.5px] leading-relaxed text-[#9AA0AD]">
             Masukkan username atau tempel link TikTok Live publik yang sedang tayang. Tanpa
             login dan tanpa API key.
           </p>
@@ -588,7 +588,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
           </span>
         </div>
         <span
-          className={`text-[11px] font-medium ${
+          className={`text-[9.5px] font-medium ${
             isTikTokConnected
               ? 'text-emerald-300'
               : sseConnected
@@ -618,17 +618,17 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
-                      className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-white/15 bg-canvas px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
+                      className="min-h-[29px] min-w-0 flex-1 rounded-lg border border-white/15 bg-canvas px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={recoveryBusy || !recoveryUrl.trim()}
-                      className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+                      className="inline-flex min-h-[29px] shrink-0 items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
                     >
                       {recoveryBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Hubungkan'}
                     </button>
                   </div>
-                  {recoveryError && <p className="text-[11px] text-rose-200">{recoveryError}</p>}
+                  {recoveryError && <p className="text-[9.5px] text-rose-200">{recoveryError}</p>}
                 </form>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-2.5">
@@ -671,7 +671,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => onUpdatePersona({ autoReply: !persona.autoReply })}
-              className={`min-h-[42px] rounded-xl border px-3 text-xs font-medium transition-colors ${
+              className={`min-h-[22px] rounded-xl border px-3 text-xs font-medium transition-colors ${
                 persona.autoReply
                   ? 'border-accent/60 bg-accent/12 text-white'
                   : 'border-white/10 bg-surface-elevated text-[#9AA0AD]'
@@ -684,7 +684,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                 if (persona.ttsEnabled) onStopSpeaking();
                 onUpdatePersona({ ttsEnabled: !persona.ttsEnabled });
               }}
-              className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+              className={`flex min-h-[22px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
                 persona.ttsEnabled
                   ? 'border-accent/60 bg-accent/12 text-white'
                   : 'border-white/10 bg-surface-elevated text-[#9AA0AD]'
@@ -704,7 +704,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
             onClick={() =>
               onUpdatePersona({ fastReplyMode: !(persona.fastReplyMode !== false) })
             }
-            className={`flex min-h-[42px] w-full items-center justify-between rounded-xl border px-3.5 text-xs transition-colors ${
+            className={`flex min-h-[22px] w-full items-center justify-between rounded-xl border px-3.5 text-xs transition-colors ${
               persona.fastReplyMode !== false
                 ? 'border-accent/50 bg-accent/10 text-white'
                 : 'border-white/10 bg-surface-elevated text-[#9AA0AD]'
@@ -718,7 +718,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
               />
               <span>Akselerasi Balasan (Mode Kilat)</span>
             </span>
-            <span className="text-[11px] font-semibold">
+            <span className="text-[9.5px] font-semibold">
               {persona.fastReplyMode !== false ? 'Aktif' : 'Standar'}
             </span>
           </button>
@@ -743,7 +743,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
           <div className="rounded-xl border border-white/8 bg-surface-card">
             <button
               onClick={() => setShowPersonaConfig((v) => !v)}
-              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+              className="flex min-h-[22px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
             >
               <span>Pengaturan Persona AI ({persona.hostName})</span>
               {showPersonaConfig ? (
@@ -756,7 +756,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
             {showPersonaConfig && (
               <div className="space-y-3 border-t border-white/8 px-3.5 py-3">
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[#9AA0AD]">
+                  <label className="text-[9.5px] font-medium text-[#9AA0AD]">
                     Style Karakter Siap Pakai
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -768,16 +768,16 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                           key={cp.id}
                           type="button"
                           onClick={() => handleSelectCharacterPreset(cp)}
-                          className={`last:odd:col-span-2 flex min-h-[48px] flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] ${
+                          className={`last:odd:col-span-2 flex min-h-[24px] flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] ${
                             active
                               ? 'border-accent bg-accent/15 text-white'
                               : 'border-white/10 bg-canvas text-[#C8CDD8] hover:border-white/25 hover:text-white'
                           }`}
                         >
-                          <span className="w-full truncate text-[11px] font-semibold">
+                          <span className="w-full truncate text-[9.5px] font-semibold">
                             {cp.label}
                           </span>
-                          <span className="w-full truncate text-[10px] text-[#9AA0AD]">
+                          <span className="w-full truncate text-[9.5px] text-[#9AA0AD]">
                             {cp.badge}
                           </span>
                         </button>
@@ -787,7 +787,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#9AA0AD]">
+                  <label className="text-[9.5px] font-medium text-[#9AA0AD]">
                     Nama Panggilan / Host AI
                   </label>
                   <input
@@ -795,34 +795,34 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                     value={persona.hostName}
                     maxLength={32}
                     onChange={(e) => onUpdatePersona({ hostName: e.target.value })}
-                    className="min-h-[40px] w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none"
+                    className="min-h-[24px] w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none"
                     placeholder="Contoh: Aoi"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#9AA0AD]">Topik Live</label>
+                  <label className="text-[9.5px] font-medium text-[#9AA0AD]">Topik Live</label>
                   <input
                     type="text"
                     value={persona.topic}
                     maxLength={120}
                     onChange={(e) => onUpdatePersona({ topic: e.target.value })}
-                    className="min-h-[40px] w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none"
+                    className="min-h-[24px] w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none"
                     placeholder="Ngobrol santai bareng penonton"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#9AA0AD]">Slogan Karakter</label>
+                  <label className="text-[9.5px] font-medium text-[#9AA0AD]">Slogan Karakter</label>
                   <input
                     type="text"
                     value={safeSlogan}
                     maxLength={160}
                     onChange={(e) => onUpdatePersona({ slogan: e.target.value })}
-                    className="min-h-[40px] w-full rounded-lg border border-white/10 bg-canvas px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
+                    className="min-h-[24px] w-full rounded-lg border border-white/10 bg-canvas px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
                     placeholder="Contoh: Ngopi dulu biar gak salah paham sama perasaan sendiri!"
                   />
                 </div>
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center justify-between text-[9.5px]">
                     <span className="font-medium text-[#9AA0AD]">Level Komedi</span>
                     <span className="font-mono-num font-semibold text-accent-soft">
                       {safeComedyLevel} / 100
@@ -839,20 +839,20 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                     }
                     className="studio-slider"
                   />
-                  <div className="flex justify-between text-[10px] text-[#6C7280]">
+                  <div className="flex justify-between text-[9.5px] text-[#6C7280]">
                     <span>Kalem</span>
                     <span>Akrab</span>
                     <span>Receh &amp; Ngakak</span>
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[#9AA0AD]">Gaya Bicara</label>
+                  <label className="text-[9.5px] font-medium text-[#9AA0AD]">Gaya Bicara</label>
                   <input
                     type="text"
                     value={persona.style}
                     maxLength={240}
                     onChange={(e) => onUpdatePersona({ style: e.target.value })}
-                    className="min-h-[38px] w-full rounded-lg border border-white/10 bg-canvas px-3 text-xs text-white focus:border-accent focus:outline-none"
+                    className="min-h-[29px] w-full rounded-lg border border-white/10 bg-canvas px-3 text-xs text-white focus:border-accent focus:outline-none"
                     placeholder="Deskripsikan karakter & gaya bicara host..."
                   />
                   <div className="flex flex-wrap gap-1.5">
@@ -861,7 +861,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                         key={st}
                         type="button"
                         onClick={() => onUpdatePersona({ style: st })}
-                        className={`max-w-full truncate rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors ${
+                        className={`max-w-full truncate rounded-lg border px-2.5 py-1.5 text-[9.5px] transition-colors ${
                           persona.style === st
                             ? 'border-accent bg-accent/15 text-white'
                             : 'border-white/10 bg-canvas text-[#9AA0AD] hover:text-white'
@@ -876,11 +876,11 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="ai-custom-instruction"
-                      className="text-[11px] font-medium text-[#9AA0AD]"
+                      className="text-[9.5px] font-medium text-[#9AA0AD]"
                     >
                       Instruksi Tambahan
                     </label>
-                    <div className="flex items-center gap-2 text-[11px]">
+                    <div className="flex items-center gap-2 text-[9.5px]">
                       <span className="font-mono-num text-[#6C7280]">
                         {safeCustomInstruction.length.toLocaleString('id-ID')} /{' '}
                         {MAX_INSTRUCTION_LEN.toLocaleString('id-ID')}
@@ -917,7 +917,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                     }`}
                   />
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] text-[#6C7280]">
+                    <div className="flex items-center justify-between text-[9.5px] text-[#6C7280]">
                       <span>Template cepat (ketuk untuk menambahkan):</span>
                       <div className="flex items-center gap-2.5">
                         {safeCustomInstruction !== DEFAULT_LIVE_PERSONA.customInstruction && (
@@ -952,7 +952,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                           key={tpl.id}
                           type="button"
                           onClick={() => handleApplyInstructionTemplate(tpl.text)}
-                          className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-[11px] text-[#C8CDD8] transition-colors hover:border-accent/60 hover:text-white active:scale-95"
+                          className="rounded-lg border border-white/10 bg-canvas px-2.5 py-1 text-[9.5px] text-[#C8CDD8] transition-colors hover:border-accent/60 hover:text-white active:scale-95"
                         >
                           + {tpl.label}
                         </button>
@@ -963,14 +963,14 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                 {/* Custom Suara TTS */}
                 <div className="space-y-3 border-t border-white/8 pt-3">
                   <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#F4F5F7]">
+                    <span className="flex items-center gap-1.5 text-[9.5px] font-semibold text-[#F4F5F7]">
                       <Volume2 className="h-3.5 w-3.5 text-accent" />
                       Custom Suara TTS
                     </span>
                     <button
                       type="button"
                       onClick={onRefreshVoices}
-                      className="inline-flex items-center gap-1 text-[10px] text-[#9AA0AD] hover:text-white"
+                      className="inline-flex items-center gap-1 text-[9.5px] text-[#9AA0AD] hover:text-white"
                       title="Muat ulang daftar suara perangkat"
                     >
                       <RefreshCw className="h-3 w-3" />
@@ -982,7 +982,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                   <div className="space-y-1.5">
                     <label
                       htmlFor="gemini-tts-select"
-                      className="text-[11px] font-medium text-[#9AA0AD]"
+                      className="text-[9.5px] font-medium text-[#9AA0AD]"
                     >
                       Suara TTS (AI &amp; Perangkat)
                     </label>
@@ -992,7 +992,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                       onChange={(e) =>
                         handleSelectGeminiVoice(e.target.value as GeminiTtsVoice)
                       }
-                      className="min-h-[40px] w-full rounded-lg border border-white/10 bg-canvas px-2.5 text-xs text-white focus:border-accent focus:outline-none"
+                      className="min-h-[24px] w-full rounded-lg border border-white/10 bg-canvas px-2.5 text-xs text-white focus:border-accent focus:outline-none"
                     >
                       {GEMINI_TTS_VOICES.map((gv) => (
                         <option key={gv.id || 'browser'} value={gv.id}>
@@ -1006,7 +1006,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                     <div className="space-y-1">
                       <label
                         htmlFor="tts-style-desc"
-                        className="text-[11px] font-medium text-[#9AA0AD]"
+                        className="text-[9.5px] font-medium text-[#9AA0AD]"
                       >
                         Karakter Suara ({safeGeminiVoice})
                       </label>
@@ -1019,14 +1019,14 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                           onUpdatePersona({ ttsVoiceStyleDesc: e.target.value })
                         }
                         placeholder="Hangat, ceria, cepat seperti komedian stand-up Indonesia yang akrab"
-                        className="min-h-[38px] w-full rounded-lg border border-white/10 bg-canvas px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
+                        className="min-h-[29px] w-full rounded-lg border border-white/10 bg-canvas px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
                       />
                     </div>
                   )}
 
                   {/* Gender Suara TTS */}
                   <div className="space-y-1.5">
-                    <span className="text-[11px] font-medium text-[#9AA0AD]">
+                    <span className="text-[9.5px] font-medium text-[#9AA0AD]">
                       Gender Suara
                     </span>
                     <div className="grid grid-cols-3 gap-1.5">
@@ -1037,7 +1037,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                             key={g.id}
                             type="button"
                             onClick={() => handleSelectVoiceGender(g.id)}
-                            className={`min-h-[36px] rounded-lg border px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                            className={`min-h-[24px] rounded-lg border px-2 text-[9.5px] font-medium transition-colors whitespace-nowrap ${
                               active
                                 ? 'border-accent bg-accent/15 text-white'
                                 : 'border-white/10 bg-canvas text-[#9AA0AD] hover:text-white'
@@ -1054,7 +1054,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                   <div className="space-y-1">
                     <label
                       htmlFor="tts-voice-select"
-                      className="text-[11px] font-medium text-[#9AA0AD]"
+                      className="text-[9.5px] font-medium text-[#9AA0AD]"
                     >
                       {safeGeminiVoice
                         ? 'Suara Perangkat (Cadangan Offline)'
@@ -1064,7 +1064,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                       id="tts-voice-select"
                       value={persona.speechVoiceURI || ''}
                       onChange={(e) => onUpdatePersona({ speechVoiceURI: e.target.value })}
-                      className="min-h-[40px] w-full rounded-lg border border-white/10 bg-canvas px-2.5 text-xs text-white focus:border-accent focus:outline-none"
+                      className="min-h-[24px] w-full rounded-lg border border-white/10 bg-canvas px-2.5 text-xs text-white focus:border-accent focus:outline-none"
                     >
                       <option value="">
                         {persona.voiceGender === 'female'
@@ -1086,7 +1086,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                       ))}
                     </select>
                     {availableVoices.length === 0 && (
-                      <p className="text-[10px] text-[#6C7280]">
+                      <p className="text-[9.5px] text-[#6C7280]">
                         Daftar suara belum termuat. Ketuk Segarkan jika browser sudah siap.
                       </p>
                     )}
@@ -1094,11 +1094,11 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
 
                   {/* Voice character presets */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-[9.5px]">
                       <span className="font-medium text-[#9AA0AD]">
                         Karakter Suara ({TTS_VOICE_PRESETS.length} Pilihan)
                       </span>
-                      <span className="text-[10px] text-[#6C7280]">
+                      <span className="text-[9.5px] text-[#6C7280]">
                         {TTS_VOICE_PRESETS.find(
                           (vp) =>
                             Math.abs(safeSpeechRate - vp.rate) < 0.01 &&
@@ -1125,10 +1125,10 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                                 : 'border-white/10 bg-canvas text-[#C8CDD8] hover:border-white/25 hover:text-white'
                             }`}
                           >
-                            <span className="w-full truncate text-[11px] font-semibold">
+                            <span className="w-full truncate text-[9.5px] font-semibold">
                               {vp.label}
                             </span>
-                            <span className="w-full truncate text-[10px] text-[#9AA0AD]">
+                            <span className="w-full truncate text-[9.5px] text-[#9AA0AD]">
                               {vp.desc}
                             </span>
                           </button>
@@ -1140,7 +1140,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                   {/* Rate, Pitch, Volume */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <div className="flex justify-between text-[11px] text-[#C8CDD8]">
+                      <div className="flex justify-between text-[9.5px] text-[#C8CDD8]">
                         <span>Tempo</span>
                         <span className="font-mono-num">{safeSpeechRate.toFixed(2)}x</span>
                       </div>
@@ -1157,7 +1157,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                       />
                     </div>
                     <div>
-                      <div className="flex justify-between text-[11px] text-[#C8CDD8]">
+                      <div className="flex justify-between text-[9.5px] text-[#C8CDD8]">
                         <span>Nada (Pitch)</span>
                         <span className="font-mono-num">{safeSpeechPitch.toFixed(2)}</span>
                       </div>
@@ -1175,7 +1175,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                     </div>
                   </div>
                   <div>
-                    <div className="flex justify-between text-[11px] text-[#C8CDD8]">
+                    <div className="flex justify-between text-[9.5px] text-[#C8CDD8]">
                       <span>Volume Suara</span>
                       <span className="font-mono-num">
                         {Math.round(safeSpeechVolume * 100)}%
@@ -1202,14 +1202,14 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                       maxLength={140}
                       onChange={(e) => setVoiceTestText(e.target.value)}
                       placeholder={`Halo! Aku ${persona.hostName || 'Aoi'}...`}
-                      className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-white/10 bg-canvas px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
+                      className="min-h-[29px] min-w-0 flex-1 rounded-lg border border-white/10 bg-canvas px-2.5 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() =>
                         isSpeaking ? onStopSpeaking() : onPreviewVoice(voiceTestText)
                       }
-                      className={`inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors active:scale-95 ${
+                      className={`inline-flex min-h-[29px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors active:scale-95 ${
                         isSpeaking
                           ? 'bg-surface-hover text-white hover:bg-[#353B48]'
                           : 'bg-accent text-accent-ink hover:bg-accent-hover'
@@ -1242,25 +1242,25 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => onQuickReaction('surprised', 'bounce')}
-              className="min-h-[42px] rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-accent/60"
+              className="min-h-[22px] rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-accent/60"
             >
               Kaget Gift
             </button>
             <button
               onClick={() => onQuickReaction('happy', 'bounce')}
-              className="min-h-[42px] rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-accent/60"
+              className="min-h-[22px] rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-accent/60"
             >
               Terima Kasih
             </button>
             <button
               onClick={() => onQuickReaction('wink', 'wave')}
-              className="min-h-[42px] rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-accent/60"
+              className="min-h-[22px] rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-accent/60"
             >
               Sapa & Wink
             </button>
             <button
               onClick={() => onQuickReaction('shy', 'nod')}
-              className="min-h-[42px] rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-accent/60"
+              className="min-h-[22px] rounded-xl border border-white/10 bg-surface-elevated px-3 text-xs font-medium text-[#F4F5F7] hover:border-accent/60"
             >
               Tersipu Malu
             </button>
@@ -1271,7 +1271,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
       {/* Overlay toggle */}
       <button
         onClick={() => onUpdatePersona({ showOverlays: !persona.showOverlays })}
-        className="flex min-h-[42px] w-full items-center justify-between rounded-xl border border-white/8 bg-surface-elevated px-3.5 text-xs font-medium text-[#E2E5EC]"
+        className="flex min-h-[22px] w-full items-center justify-between rounded-xl border border-white/8 bg-surface-elevated px-3.5 text-xs font-medium text-[#E2E5EC]"
       >
         <span>Tampilkan Alert Gift & Subtitle di Layar</span>
         <span
@@ -1294,7 +1294,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
         <button
           type="button"
           onClick={() => setShowManualInput((v) => !v)}
-          className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+          className="flex min-h-[22px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
         >
           <span>Uji / Simulasi Interaksi Manual</span>
           {showManualInput ? (
@@ -1307,8 +1307,8 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
         {showManualInput && (
           <div className="space-y-3 border-t border-white/8 px-3.5 py-3">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-[#9AA0AD]">Jenis Interaksi</span>
-              <div className="flex items-center gap-1 rounded-lg bg-canvas p-0.5 text-[11px]">
+              <span className="text-[9.5px] font-medium text-[#9AA0AD]">Jenis Interaksi</span>
+              <div className="flex items-center gap-1 rounded-lg bg-canvas p-0.5 text-[9.5px]">
             {(
               [
                 { id: 'comment', label: 'Komen' },
@@ -1335,7 +1335,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
           maxLength={40}
           onChange={(e) => setViewerName(e.target.value)}
           placeholder="Nama penonton TikTok"
-          className="min-h-[40px] w-full rounded-xl border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none"
+          className="min-h-[24px] w-full rounded-xl border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none"
         />
 
         {inputTab === 'comment' && (
@@ -1346,7 +1346,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
               maxLength={200}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder="Tulis komentar penonton..."
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none"
+              className="min-h-[22px] min-w-0 flex-1 rounded-xl border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none"
             />
             <button
               type="submit"
@@ -1368,14 +1368,14 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                     key={gift.id}
                     type="button"
                     onClick={() => setSelectedGiftId(gift.id)}
-                    className={`flex min-h-[44px] items-center justify-between rounded-xl border px-3 text-xs transition-colors ${
+                    className={`flex min-h-[22px] items-center justify-between rounded-xl border px-3 text-xs transition-colors ${
                       active
                         ? 'border-accent bg-accent/12 text-white'
                         : 'border-white/8 bg-surface-elevated text-[#C8CDD8] hover:border-white/20'
                     }`}
                   >
                     <span className="font-medium truncate">{gift.name}</span>
-                    <span className="font-mono-num text-[11px] text-[#9AA0AD] shrink-0 ml-1">
+                    <span className="font-mono-num text-[9.5px] text-[#9AA0AD] shrink-0 ml-1">
                       {gift.coins.toLocaleString('id-ID')}
                     </span>
                   </button>
@@ -1389,7 +1389,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                     key={cnt}
                     type="button"
                     onClick={() => setGiftCount(cnt)}
-                    className={`font-mono-num min-h-[36px] rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                    className={`font-mono-num min-h-[24px] rounded-lg px-2.5 text-xs font-medium transition-colors ${
                       giftCount === cnt
                         ? 'bg-white/15 text-white'
                         : 'text-[#9AA0AD] hover:text-white'
@@ -1402,7 +1402,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
               <button
                 type="button"
                 onClick={handleSendGift}
-                className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover active:scale-[0.98]"
+                className="flex min-h-[22px] flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover active:scale-[0.98]"
               >
                 <Gift className="h-4 w-4" />
                 Kirim Gift
@@ -1416,7 +1416,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
             <button
               type="button"
               onClick={() => handleSendAction('follow', 'Mulai mengikuti host')}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-elevated text-xs font-medium text-[#E2E5EC] hover:border-accent/60"
+              className="flex min-h-[22px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-elevated text-xs font-medium text-[#E2E5EC] hover:border-accent/60"
             >
               <UserPlus className="h-3.5 w-3.5" />
               Follow
@@ -1424,7 +1424,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
             <button
               type="button"
               onClick={() => handleSendAction('share', 'Membagikan live stream')}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-elevated text-xs font-medium text-[#E2E5EC] hover:border-accent/60"
+              className="flex min-h-[22px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-elevated text-xs font-medium text-[#E2E5EC] hover:border-accent/60"
             >
               <Share2 className="h-3.5 w-3.5" />
               Share
@@ -1432,7 +1432,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
             <button
               type="button"
               onClick={() => handleSendAction('like', 'Mengirim banyak like')}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-elevated text-xs font-medium text-[#E2E5EC] hover:border-accent/60"
+              className="flex min-h-[22px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-surface-elevated text-xs font-medium text-[#E2E5EC] hover:border-accent/60"
             >
               <Heart className="h-3.5 w-3.5" />
               Like
@@ -1523,14 +1523,14 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
             className="rounded-2xl border border-white/15 bg-[#12151C]/75 p-2 shadow-2xl backdrop-blur-xl"
           >
             <div className="mb-1.5 flex items-center justify-between px-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
+              <span className="text-[9.5px] font-semibold uppercase tracking-wide text-[#C8CDD8]">
                 Bicara Cepat
               </span>
               {isSpeaking && (
                 <button
                   type="button"
                   onClick={onStopSpeaking}
-                  className="text-[10px] font-semibold text-accent-soft hover:text-white"
+                  className="text-[9.5px] font-semibold text-accent-soft hover:text-white"
                 >
                   Hentikan
                 </button>
@@ -1571,7 +1571,7 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                     onSpeakCustomMessage(q.text, { expression: q.exp, gesture: q.gesture });
                     setShowQuickPhrases(false);
                   }}
-                  className="min-h-[34px] truncate rounded-xl border border-white/10 bg-white/8 px-2.5 text-[11px] font-medium text-[#E4E7EC] transition-colors hover:bg-white/15 hover:text-white active:scale-95"
+                  className="min-h-[22px] truncate rounded-xl border border-white/10 bg-white/8 px-2.5 text-[9.5px] font-medium text-[#E4E7EC] transition-colors hover:bg-white/15 hover:text-white active:scale-95"
                 >
                   {q.label}
                 </button>
@@ -1621,12 +1621,12 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                     )}
                     <span className="truncate font-semibold text-[#F4F5F7]">{ev.user}</span>
                     {ev.type === 'gift' && (
-                      <span className="font-mono-num shrink-0 text-[11px] text-accent-pale">
+                      <span className="font-mono-num shrink-0 text-[9.5px] text-accent-pale">
                         {((ev.coins || 0) * (ev.repeatCount || 1)).toLocaleString('id-ID')} koin
                       </span>
                     )}
                   </div>
-                  <span className="shrink-0 text-[10px] text-[#6C7280]">
+                  <span className="shrink-0 text-[9.5px] text-[#6C7280]">
                     {ev.status === 'processing'
                       ? 'Menjawab...'
                       : ev.status === 'queued'
@@ -1643,13 +1643,13 @@ export const LiveStreamPanel: React.FC<LiveStreamPanelProps> = ({
                 <p className="text-[#C8CDD8]">{ev.text}</p>
 
                 {ev.aiReply && (
-                  <p className="rounded-lg bg-canvas/70 px-2.5 py-1.5 text-[11px] leading-relaxed text-[#FFB8C5]">
+                  <p className="rounded-lg bg-canvas/70 px-2.5 py-1.5 text-[9.5px] leading-relaxed text-[#FFB8C5]">
                     <strong className="font-semibold text-accent-soft">{persona.hostName}:</strong>{' '}
                     {ev.aiReply}
                   </p>
                 )}
 
-                <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px] text-[#9AA0AD]">
+                <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[9.5px] text-[#9AA0AD]">
                   {liveMode === 'ai' ? (
                     <>
                       <button

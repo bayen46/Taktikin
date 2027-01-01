@@ -6,6 +6,9 @@ import {
   EyeStyle,
   HairStyle,
   OutfitStyle,
+  SceneLayerConfig,
+  ScenePreset,
+  SceneTransitionConfig,
   TrackingSettings,
 } from '../types/vtuber';
 import podcastStudioBgUrl from '../assets/images/podcast_studio_bg_1798650762740.jpg';
@@ -77,6 +80,8 @@ export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
   autoBlink: true,
   antiStaticMotion: true,
   autoPip: true,
+  pipShape: 'normal',
+  pipSize: 120,
   showCameraPreview: false,
   showLandmarks: true,
   facePrivacyShield: true,
@@ -162,6 +167,58 @@ export const DEFAULT_BACKGROUND_CONFIG = {
   fgChromaSmoothness: 15,
   fgChromaSpill: 35,
 };
+
+export const DEFAULT_SCENE_LAYERS: SceneLayerConfig = {
+  showBackground: true,
+  showAvatar: true,
+  showForeground: true,
+  showOverlays: true,
+  avatarOffsetX: 0,
+  avatarFlipX: false,
+  bannerVisible: false,
+  bannerText: '',
+  bannerPosition: 'bottom',
+};
+
+export const DEFAULT_SCENE_TRANSITION: SceneTransitionConfig = {
+  type: 'fade',
+  durationMs: 320,
+};
+
+export const DEFAULT_SCENE_PRESETS: ScenePreset[] = [
+  {
+    id: 'scene_1',
+    label: 'Scene 1',
+    avatar: { ...AVATAR_PRESETS[0] },
+    background: { ...DEFAULT_BACKGROUND_CONFIG, preset: 'podcast_studio' },
+    expression: 'neutral',
+    layers: { ...DEFAULT_SCENE_LAYERS },
+  },
+  {
+    id: 'scene_2',
+    label: 'Scene 2',
+    avatar: { ...AVATAR_PRESETS[1] },
+    background: { ...DEFAULT_BACKGROUND_CONFIG, preset: 'studio_light' },
+    expression: 'happy',
+    layers: {
+      ...DEFAULT_SCENE_LAYERS,
+      bannerVisible: false,
+      bannerText: 'NGOBROL SANTUY',
+    },
+  },
+  {
+    id: 'scene_3',
+    label: 'Scene 3',
+    avatar: { ...AVATAR_PRESETS[2] },
+    background: { ...DEFAULT_BACKGROUND_CONFIG, preset: 'studio_dark' },
+    expression: 'wink',
+    layers: {
+      ...DEFAULT_SCENE_LAYERS,
+      bannerVisible: false,
+      bannerText: 'SEBENTAR YA · BRB',
+    },
+  },
+];
 
 export const HAIR_SWATCHES = [
   '#2E3B56',

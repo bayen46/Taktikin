@@ -50,6 +50,7 @@ export interface TrackingState {
 export type TrackingResolution = '240p' | '360p' | '480p';
 export type TrackingDelegate = 'CPU' | 'GPU';
 export type TrackingSource = 'manual' | 'camera' | 'audio' | 'camera_audio';
+export type PipShape = 'normal' | 'square' | 'circle';
 
 export interface TrackingSettings {
   resolution: TrackingResolution;
@@ -64,6 +65,8 @@ export interface TrackingSettings {
   autoBlink: boolean;
   antiStaticMotion: boolean;
   autoPip: boolean;
+  pipShape: PipShape;
+  pipSize: number; // 56 to 240 px (supports shrinking below previous 96/116px min)
   showCameraPreview: boolean;
   showLandmarks: boolean;
   facePrivacyShield: boolean;
@@ -99,7 +102,37 @@ export interface BackgroundConfig {
   fgChromaSpill: number; // 0 to 100 (%)
 }
 
-export type StudioTab = 'stage' | 'live' | 'avatar' | 'tracking' | 'background';
+export type StudioTab = 'stage' | 'live' | 'avatar' | 'tracking' | 'background' | 'scene';
+
+export type SceneId = 'scene_1' | 'scene_2' | 'scene_3';
+export type SceneTransitionType = 'cut' | 'fade' | 'zoom' | 'slide';
+export type SceneBannerPosition = 'top' | 'bottom';
+
+export interface SceneLayerConfig {
+  showBackground: boolean;
+  showAvatar: boolean;
+  showForeground: boolean;
+  showOverlays: boolean;
+  avatarOffsetX: number; // -0.6 to 0.6
+  avatarFlipX: boolean;
+  bannerVisible: boolean;
+  bannerText: string;
+  bannerPosition: SceneBannerPosition;
+}
+
+export interface SceneTransitionConfig {
+  type: SceneTransitionType;
+  durationMs: number; // 100 to 800
+}
+
+export interface ScenePreset {
+  id: SceneId;
+  label: string;
+  avatar: AvatarConfig;
+  background: BackgroundConfig;
+  expression: ExpressionId;
+  layers: SceneLayerConfig;
+}
 
 export type LiveMode = 'ai' | 'human';
 export type LiveEventType = 'comment' | 'gift' | 'like' | 'follow' | 'share' | 'join';

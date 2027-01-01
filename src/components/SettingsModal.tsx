@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Circle,
   Copy,
   Download,
   EyeOff,
@@ -11,10 +12,12 @@ import {
   Loader2,
   Palette,
   PictureInPicture2,
+  RectangleVertical,
   RefreshCw,
   Settings,
   Shield,
   Smartphone,
+  Square,
   X,
 } from 'lucide-react';
 import {
@@ -35,7 +38,7 @@ import {
 } from '../utils/autoUpdate';
 
 import { UI_THEMES, UiThemeId } from '../utils/theme';
-import { TrackingSettings } from '../types/vtuber';
+import { PipShape, TrackingSettings } from '../types/vtuber';
 
 interface SettingsModalProps {
   roomKey: string;
@@ -269,14 +272,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={() => setShowThemeConfig((v) => !v)}
-              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+              className="flex min-h-[22px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
             >
               <span className="flex items-center gap-2">
                 <Palette className="h-3.5 w-3.5 text-accent" />
                 <span>Tema UI Aplikasi</span>
               </span>
               <span className="flex items-center gap-2">
-                <span className="text-[11px] font-medium text-[#9AA0AD]">
+                <span className="text-[9.5px] font-medium text-[#9AA0AD]">
                   {UI_THEMES.find((t) => t.id === uiTheme)?.name || 'Sakura Neon'}
                 </span>
                 {showThemeConfig ? (
@@ -322,7 +325,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             />
                           </div>
                           <span
-                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px]"
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[9.5px]"
                             style={{
                               backgroundColor: theme.accent,
                               color: theme.accentInk,
@@ -336,7 +339,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <p className="truncate text-xs font-semibold text-[#F4F5F7]">
                             {theme.name}
                           </p>
-                          <p className="truncate text-[10px] text-[#9AA0AD]">{theme.tagline}</p>
+                          <p className="truncate text-[9.5px] text-[#9AA0AD]">{theme.tagline}</p>
                         </div>
                       </button>
                     );
@@ -351,7 +354,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={() => setShowPrivacyConfig((v) => !v)}
-              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+              className="flex min-h-[22px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
             >
               <span className="flex items-center gap-2">
                 <EyeOff className="h-3.5 w-3.5 text-accent" />
@@ -359,7 +362,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
               <span className="flex items-center gap-2">
                 <span
-                  className={`text-[11px] font-medium ${
+                  className={`text-[9.5px] font-medium ${
                     !trackingSettings.showCameraPreview || trackingSettings.facePrivacyShield !== false
                       ? 'text-emerald-300'
                       : 'text-[#9AA0AD]'
@@ -387,11 +390,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={() =>
                     onUpdateTracking({ showCameraPreview: !trackingSettings.showCameraPreview })
                   }
-                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
+                  className="flex min-h-[22px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
                 >
                   <div className="min-w-0">
                     <p className="font-semibold text-[#F4F5F7]">Mode Siluman Wajah</p>
-                    <p className="text-[11px] text-[#9AA0AD]">
+                    <p className="text-[9.5px] text-[#9AA0AD]">
                       Sembunyikan visual deteksi wajah setiap saat
                     </p>
                   </div>
@@ -415,11 +418,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       facePrivacyShield: !(trackingSettings.facePrivacyShield !== false),
                     })
                   }
-                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
+                  className="flex min-h-[22px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
                 >
                   <div className="min-w-0">
                     <p className="font-semibold text-[#F4F5F7]">Auto Sembunyi saat Rekam</p>
-                    <p className="text-[11px] text-[#9AA0AD]">
+                    <p className="text-[9.5px] text-[#9AA0AD]">
                       Otomatis sembunyikan saat rekam, stream &amp; screenshot
                     </p>
                   </div>
@@ -444,14 +447,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         androidSecureScreen: !trackingSettings.androidSecureScreen,
                       })
                     }
-                    className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
+                    className="flex min-h-[22px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
                   >
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 font-semibold text-[#F4F5F7]">
                         <Shield className="h-3.5 w-3.5 text-accent-soft" />
                         <span>Blokir Screenshot Sistem (Android)</span>
                       </p>
-                      <p className="text-[11px] text-[#9AA0AD]">
+                      <p className="text-[9.5px] text-[#9AA0AD]">
                         Layar jadi hitam di rekaman layar OS. Matikan saat live screen share.
                       </p>
                     </div>
@@ -480,7 +483,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span>PiP Atas Aplikasi Lain</span>
               </span>
               <span
-                className={`text-[11px] font-medium ${
+                className={`text-[9.5px] font-medium ${
                   isSystemPipActive
                     ? 'text-emerald-300'
                     : trackingSettings.autoPip
@@ -498,7 +501,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={() => onUpdateTracking({ autoPip: !trackingSettings.autoPip })}
-              className="flex min-h-[42px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
+              className="flex min-h-[22px] w-full items-center justify-between gap-3 rounded-xl border border-white/8 bg-canvas/70 px-3 py-2 text-left text-xs text-[#E2E5EC] hover:border-white/20"
             >
               <span className="font-semibold text-[#F4F5F7]">
                 Auto PiP saat Pindah Aplikasi (Android)
@@ -515,6 +518,96 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </span>
             </button>
+
+            {/* Bentuk Tampilan PiP */}
+            <div className="space-y-1.5 rounded-xl border border-white/8 bg-canvas/70 p-2.5">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-semibold text-[#F4F5F7]">Bentuk Tampilan PiP</span>
+                <span className="font-medium text-accent-soft">
+                  {trackingSettings.pipShape === 'circle'
+                    ? 'Lingkaran'
+                    : trackingSettings.pipShape === 'square'
+                      ? 'Kotak'
+                      : 'Normal'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'normal', label: 'Normal', icon: RectangleVertical },
+                    { id: 'square', label: 'Kotak', icon: Square },
+                    { id: 'circle', label: 'Lingkaran', icon: Circle },
+                  ] as { id: PipShape; label: string; icon: React.ComponentType<{ className?: string }> }[]
+                ).map((opt) => {
+                  const active = (trackingSettings.pipShape || 'normal') === opt.id;
+                  const Icon = opt.icon;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onUpdateTracking({ pipShape: opt.id })}
+                      className={`flex min-h-[28px] items-center justify-center gap-1 rounded-lg border px-2 text-[10px] font-semibold transition-colors active:scale-[0.98] ${
+                        active
+                          ? 'border-accent bg-accent text-accent-ink'
+                          : 'border-white/10 bg-surface-deep text-[#C8CDD8] hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-3 w-3 shrink-0" />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Ukuran PiP (bisa diperkecil hingga 56px) */}
+            <div className="space-y-1.5 rounded-xl border border-white/8 bg-canvas/70 p-2.5">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-semibold text-[#F4F5F7]">Ukuran PiP</span>
+                <span className="font-mono-num font-semibold text-accent-soft">
+                  {Math.max(56, Math.min(240, Math.round(trackingSettings.pipSize || 120)))}px
+                </span>
+              </div>
+              <input
+                type="range"
+                min={56}
+                max={240}
+                step={4}
+                value={Math.max(56, Math.min(240, Math.round(trackingSettings.pipSize || 120)))}
+                onChange={(e) => onUpdateTracking({ pipSize: Number(e.target.value) })}
+                aria-label="Ukuran PiP"
+                className="studio-slider w-full"
+              />
+              <div className="grid grid-cols-4 gap-1">
+                {[56, 80, 120, 180].map((presetPx) => {
+                  const currentPx = Math.max(
+                    56,
+                    Math.min(240, Math.round(trackingSettings.pipSize || 120))
+                  );
+                  const active = currentPx === presetPx;
+                  return (
+                    <button
+                      key={presetPx}
+                      type="button"
+                      onClick={() => onUpdateTracking({ pipSize: presetPx })}
+                      className={`font-mono-num min-h-[22px] rounded-md border text-[9.5px] font-medium transition-colors active:scale-[0.98] ${
+                        active
+                          ? 'border-accent/60 bg-accent/15 text-accent-soft'
+                          : 'border-white/10 bg-surface-deep text-[#9AA0AD] hover:border-white/25 hover:text-white'
+                      }`}
+                    >
+                      {presetPx}px
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[9px] leading-snug text-[#8E96A4]">
+                Bisa diperkecil hingga 56px untuk PiP kotak/lingkaran. Pada PiP sistem Android,
+                jendela mengikuti batas minimum OS namun skala tampilan avatar ikut mengecil.
+              </p>
+            </div>
+
             {canUseSystemPip && onEnterSystemPip && (
               <button
                 type="button"
@@ -522,7 +615,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClose();
                   onEnterSystemPip();
                 }}
-                className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover active:scale-[0.98]"
+                className="flex min-h-[24px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover active:scale-[0.98]"
               >
                 <PictureInPicture2 className="h-3.5 w-3.5" />
                 <span>{isSystemPipActive ? 'Keluar Mode PiP' : 'Aktifkan PiP Sekarang'}</span>
@@ -535,7 +628,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={() => setShowWebhookConfig((v) => !v)}
-              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+              className="flex min-h-[22px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
             >
               <span className="flex items-center gap-2">
                 <Link2 className="h-3.5 w-3.5 text-accent" />
@@ -554,7 +647,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   Live ke endpoint webhook berikut agar dibaca real-time oleh Taktikin.
                 </p>
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-[#9AA0AD]">
+                  <div className="flex items-center justify-between text-[9.5px] text-[#9AA0AD]">
                     <span>Kode Ruang (roomKey)</span>
                     <button
                       type="button"
@@ -569,13 +662,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {roomKey}
                   </div>
                 </div>
-                <pre className="overflow-x-auto rounded-lg border border-white/10 bg-canvas p-2.5 font-mono text-[10px] leading-relaxed text-[#C8CDD8]">
+                <pre className="overflow-x-auto rounded-lg border border-white/10 bg-canvas p-2.5 font-mono text-[9.5px] leading-relaxed text-[#C8CDD8]">
                   {`POST ${webhookUrl}\n${samplePayload}`}
                 </pre>
                 <button
                   type="button"
                   onClick={handleCopyPayload}
-                  className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg border border-white/12 bg-white/5 text-xs font-medium text-white hover:bg-white/10"
+                  className="flex min-h-[24px] w-full items-center justify-center gap-2 rounded-lg border border-white/12 bg-white/5 text-xs font-medium text-white hover:bg-white/10"
                 >
                   {copiedKey ? (
                     <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -593,7 +686,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={() => setShowServerConfig((v) => !v)}
-              className="flex min-h-[44px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
+              className="flex min-h-[22px] w-full items-center justify-between px-3.5 text-xs font-semibold text-[#E2E5EC]"
             >
               <span className="flex items-center gap-2">
                 <Globe className="h-3.5 w-3.5 text-accent" />
@@ -601,7 +694,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
               <span className="flex items-center gap-2">
                 {updateState.isApkLiveOta && (
-                  <span className="text-[11px] font-medium text-emerald-300">Live OTA</span>
+                  <span className="text-[9.5px] font-medium text-emerald-300">Live OTA</span>
                 )}
                 {showServerConfig ? (
                   <ChevronUp className="h-4 w-4 text-[#9AA0AD]" />
@@ -628,7 +721,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
-                      className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-canvas px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
+                      className="min-h-[22px] min-w-0 flex-1 rounded-xl border border-white/10 bg-canvas px-3 text-xs text-white placeholder:text-[#6C7280] focus:border-accent focus:outline-none"
                     />
                     <button
                       type="button"
@@ -645,7 +738,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }}
                       title="Salin URL server"
                       aria-label="Salin URL server"
-                      className="flex min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-canvas text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                      className="flex min-h-[22px] w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-canvas text-[#C8CDD8] hover:border-white/25 hover:text-white"
                     >
                       {copiedServerUrl ? (
                         <Check className="h-4 w-4 text-emerald-400" />
@@ -656,7 +749,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                   {serverCheckStatus.kind !== 'idle' && (
                     <p
-                      className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
+                      className={`rounded-lg border px-2.5 py-2 text-[9.5px] leading-relaxed ${
                         serverCheckStatus.kind === 'ok'
                           ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
                           : serverCheckStatus.kind === 'checking'
@@ -671,7 +764,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="submit"
                       disabled={serverCheckStatus.kind === 'checking'}
-                      className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+                      className="flex min-h-[24px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
                     >
                       {serverCheckStatus.kind === 'checking' && (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -682,7 +775,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="button"
                       onClick={handleAutoFillServer}
                       disabled={serverCheckStatus.kind === 'checking'}
-                      className="min-h-[40px] rounded-xl border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
+                      className="min-h-[24px] rounded-xl border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
                     >
                       Isi Otomatis
                     </button>
@@ -699,7 +792,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         setServerCheckStatus({ kind: 'idle', message: '' });
                         onReconnectServer?.();
                       }}
-                      className="min-h-[40px] rounded-xl border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                      className="min-h-[24px] rounded-xl border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
                     >
                       Reset
                     </button>
@@ -713,7 +806,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <p className="font-semibold text-[#F4F5F7]">
                         Update Otomatis Tanpa Install Ulang
                       </p>
-                      <p className="text-[11px] leading-snug text-[#9AA0AD]">
+                      <p className="text-[9.5px] leading-snug text-[#9AA0AD]">
                         {updateState.isApkLiveOta
                           ? 'Aktif · APK memuat versi terbaru langsung dari server.'
                           : updateState.isBundledApk
@@ -725,7 +818,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => void toggleLiveOtaMode(!updateState.otaEnabled)}
-                        className={`min-h-[36px] shrink-0 rounded-lg border px-3 text-[11px] font-semibold transition-colors ${
+                        className={`min-h-[24px] shrink-0 rounded-lg border px-3 text-[9.5px] font-semibold transition-colors ${
                           updateState.otaEnabled
                             ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
                             : 'border-white/12 bg-canvas text-[#9AA0AD]'
@@ -738,7 +831,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   {updateState.message && (
                     <p
-                      className={`rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed ${
+                      className={`rounded-lg border px-2.5 py-2 text-[9.5px] leading-relaxed ${
                         updateState.phase === 'up_to_date' || updateState.phase === 'updating'
                           ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
                           : updateState.phase === 'error'
@@ -755,7 +848,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         onClick={() => void applyPendingUpdateNow()}
-                        className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-semibold text-white hover:bg-emerald-400"
+                        className="flex min-h-[24px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-semibold text-white hover:bg-emerald-400"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
                         <span>Terapkan Update Sekarang</span>
@@ -767,7 +860,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           updateState.phase === 'checking' || updateState.phase === 'updating'
                         }
                         onClick={() => void checkForUpdatesNow({ manual: true })}
-                        className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
+                        className="flex min-h-[24px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-surface-deep px-3 text-xs font-medium text-[#E2E5EC] hover:border-white/25 hover:text-white disabled:opacity-60"
                       >
                         {updateState.phase === 'checking' || updateState.phase === 'updating' ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -782,7 +875,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         onClick={switchToOfflineApkBundle}
-                        className="min-h-[40px] rounded-xl border border-white/12 bg-canvas px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
+                        className="min-h-[24px] rounded-xl border border-white/12 bg-canvas px-3 text-xs font-medium text-[#C8CDD8] hover:border-white/25 hover:text-white"
                       >
                         Versi Offline
                       </button>

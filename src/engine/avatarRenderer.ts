@@ -413,6 +413,17 @@ function getChromaKeyedCanvas(
   return canvas;
 }
 
+export interface SceneRenderOptions {
+  showBackground?: boolean;
+  showAvatar?: boolean;
+  avatarOffsetX?: number;
+  avatarFlipX?: boolean;
+  bannerVisible?: boolean;
+  bannerText?: string;
+  bannerPosition?: 'top' | 'bottom';
+  bannerAccentColor?: string;
+}
+
 export function renderAvatarFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -425,11 +436,15 @@ export function renderAvatarFrame(
   backgroundImageUrl?: string | null,
   backgroundTransform?: BackgroundTransform,
   foregroundOverlay?: ForegroundOverlay,
-  antiStatic: boolean = true
+  antiStatic: boolean = true,
+  sceneOptions?: SceneRenderOptions
 ) {
   ctx.clearRect(0, 0, width, height);
 
-  if (backgroundColor && backgroundColor !== 'transparent') {
+  const showBackground = sceneOptions?.showBackground !== false;
+  const showAvatar = sceneOptions?.showAvatar !== false;
+
+  if (showBackground && backgroundColor && backgroundColor !== 'transparent') {
     ctx.fillStyle = backgroundColor;
     ctx.fillRect(0, 0, width, height);
 
@@ -609,16 +624,24 @@ export function renderAvatarFrame(
   const outlineColor = '#1E1A24';
 
   // Root anchor centered slightly low so head + ears fit comfortably
-  const centerX = width * 0.5 + (tracking.posX + idlePosX) * 36 * s;
+  const sceneOffsetX = clamp(
+    Number.isFinite(sceneOptions?.avatarOffsetX) ? Number(sceneOptions!.avatarOffsetX) : 0,
+    -0.8,
+    0.8
+  );
+  const avatarFlipX = Boolean(sceneOptions?.avatarFlipX);
+  const centerX =
+    width * 0.5 + sceneOffsetX * width * 0.5 + (tracking.posX + idlePosX) * 36 * s;
   const centerY =
     height * 0.53 +
     config.offsetY * height * 0.22 +
     (tracking.posY + idlePosY) * 24 * s +
     breath * (antiStatic ? 3.8 : 2.4) * s;
 
+  if (showAvatar) {
   ctx.save();
   ctx.translate(centerX, centerY);
-  ctx.scale(s, s);
+  ctx.scale(avatarFlipX ? -s : s, s);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
@@ -1465,6 +1488,7 @@ export function renderAvatarFrame(
 
   ctx.restore(); // End head group
   ctx.restore(); // End root transform
+  } // End showAvatar
 
   // --- Foreground Overlay Layer (uploaded accessories: mic, desk, frame, sticker, etc.) ---
   if (foregroundOverlay?.imageUrl && foregroundOverlay.visible !== false) {
@@ -1519,5 +1543,50 @@ export function renderAvatarFrame(
       ctx.drawImage(fgSource, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
       ctx.restore();
     }
+  }
+
+  // --- Optional Scene Lower-Third / Title Banner (OBS-style Text Source) ---
+  const bannerText = sceneOptions?.bannerVisible ? (sceneOptions.bannerText || '').trim() : '';
+  if (bannerText) {
+    const scaleFactor = clamp(Math.min(width, height) / 480, 0.55, 2.2);
+    const fontSize = Math.round(15 * scaleFactor);
+    const padX = Math.round(18 * scaleFactor);
+    const padY = Math.round(9 * scaleFactor);
+    const radius = Math.round(12 * scaleFactor);
+    const accentColor = sceneOptions?.bannerAccentColor || config.accessoryColor || '#FF5C77';
+    ctx.save();
+    ctx.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    const maxTextWidth = width * 0.84;
+    let display = bannerText;
+    while (display.length > 3 && ctx.measureText(display).width > maxTextWidth - padX * 2) {
+      display = `${display.slice(0, -2)}…`;
+    }
+    const textWidth = ctx.measureText(display).width;
+    const boxW = Math.min(maxTextWidth, textWidth + padX * 2 + Math.round(12 * scaleFactor));
+    const boxH = fontSize + padY * 2;
+    const boxX = (width - boxW) * 0.5;
+    const margin = Math.round(Math.max(18, height * 0.045));
+    const boxY = sceneOptions?.bannerPosition === 'top' ? margin : height - boxH - margin;
+
+    ctx.fillStyle = 'rgba(12, 14, 20, 0.82)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = Math.max(1, 1.5 * scaleFactor);
+    ctx.beginPath();
+    drawRoundRect(ctx, boxX, boxY, boxW, boxH, radius);
+    ctx.fill();
+    ctx.stroke();
+
+    // Accent bar on left edge (OBS lower-third style)
+    ctx.fillStyle = accentColor;
+    const barW = Math.round(4.5 * scaleFactor);
+    ctx.beginPath();
+    drawRoundRect(ctx, boxX + Math.round(6 * scaleFactor), boxY + padY * 0.55, barW, boxH - padY * 1.1, barW * 0.5);
+    ctx.fill();
+
+    ctx.fillStyle = '#F4F5F7';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(display, boxX + padX + Math.round(4 * scaleFactor), boxY + boxH * 0.52);
+    ctx.restore();
   }
 }

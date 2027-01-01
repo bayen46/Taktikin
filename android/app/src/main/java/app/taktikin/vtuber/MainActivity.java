@@ -63,6 +63,12 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void setPipAspectRatio(int width, int height) {
+            updatePipAspectRatio(width, height);
+            runOnUiThread(() -> applyAutoPipParams());
+        }
+
+        @JavascriptInterface
         public boolean enterSystemPip(int width, int height) {
             if (!isPipAvailable()) {
                 return false;
