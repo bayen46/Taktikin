@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "a24c2c377530366155723960a503137e"
   }, {
     "url": "index.html",
-    "revision": "4494b04668f7aa87a83eb8258d6fc50f"
+    "revision": "ae3174ca20ffb2bc451192e8ac5bb238"
   }, {
     "url": "icon.svg",
     "revision": "39e08f8ba437659290bc31d0523feda4"
@@ -113,7 +113,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/index-tybXA6rB.css",
     "revision": null
   }, {
-    "url": "assets/index-DRRpcovo.js",
+    "url": "assets/index-C7tYGGiv.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_2027-01-02-12-29-53-133_com.android.chrome-edit_146ff7b9.jpg",
