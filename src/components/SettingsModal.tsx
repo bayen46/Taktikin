@@ -164,11 +164,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           !isAiStudioPreviewUrl(resolvedUrl) &&
           !isLocalhostOrigin(resolvedUrl)
         ) {
+          const jumped = await jumpToLiveOta(resolvedUrl, { silent: false });
           setServerCheckStatus({
             kind: 'ok',
-            message: 'Terhubung! Membuka versi terbaru tanpa install ulang...',
+            message: jumped
+              ? 'Terhubung! Membuka versi terbaru tanpa install ulang...'
+              : 'Terhubung ke server. APK sudah memakai versi terbaru.',
           });
-          void jumpToLiveOta(resolvedUrl, { silent: false });
           return;
         }
         setServerCheckStatus({

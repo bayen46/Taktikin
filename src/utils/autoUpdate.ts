@@ -186,6 +186,14 @@ async function fetchServerHealth(
   }
 }
 
+function isServerBuildNewer(serverVersion: string | undefined, currentBuildId: string): boolean {
+  if (!serverVersion || serverVersion === 'dev' || serverVersion === 'prod') return false;
+  if (!serverVersion.startsWith('v-')) return false;
+  if (!currentBuildId || currentBuildId === 'dev') return true;
+  if (!currentBuildId.startsWith('v-')) return true;
+  return serverVersion > currentBuildId;
+}
+
 export async function jumpToLiveOta(
   targetOrigin: string,
   options: { silent?: boolean } = {}
@@ -210,6 +218,17 @@ export async function jumpToLiveOta(
         phase: 'error',
         message:
           'Server Live OTA belum merespons. Aplikasi tetap berjalan lancar memakai versi offline.',
+      });
+    }
+    return false;
+  }
+
+  if (!isServerBuildNewer(health.appVersion, CURRENT_BUILD_ID)) {
+    if (!options.silent) {
+      refreshRuntimeFlags({
+        phase: 'up_to_date',
+        latestServerVersion: health.appVersion || null,
+        message: 'Aplikasi APK sudah menggunakan versi terbaru (sama atau lebih baru dari server).',
       });
     }
     return false;
