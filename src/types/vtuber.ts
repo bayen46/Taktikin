@@ -104,7 +104,7 @@ export interface BackgroundConfig {
 
 export type StudioTab = 'stage' | 'live' | 'avatar' | 'tracking' | 'background' | 'scene';
 
-export type SceneId = 'scene_1' | 'scene_2' | 'scene_3';
+export type SceneId = 'scene_1' | 'scene_2' | 'scene_3' | 'scene_4';
 export type SceneTransitionType = 'cut' | 'fade' | 'zoom' | 'slide';
 export type SceneBannerPosition = 'top' | 'bottom';
 

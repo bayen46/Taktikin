@@ -109,6 +109,7 @@ function loadInitialActiveSceneId(): SceneId {
     if (raw === 'deck_1' || raw === 'scene_1') return 'scene_1';
     if (raw === 'deck_2' || raw === 'scene_2') return 'scene_2';
     if (raw === 'deck_3' || raw === 'scene_3') return 'scene_3';
+    if (raw === 'deck_4' || raw === 'scene_4') return 'scene_4';
     return 'scene_1';
   } catch {
     return 'scene_1';
@@ -120,6 +121,7 @@ function loadStoredSceneMedia(): SceneMediaMap {
     scene_1: { bg: null, fg: null },
     scene_2: { bg: null, fg: null },
     scene_3: { bg: null, fg: null },
+    scene_4: { bg: null, fg: null },
   };
   try {
     const legacyBg = localStorage.getItem(STORAGE_KEYS.customBgImage) || null;
@@ -127,7 +129,7 @@ function loadStoredSceneMedia(): SceneMediaMap {
     let hasAnySceneBg = false;
     let hasAnySceneFg = false;
 
-    for (const id of ['scene_1', 'scene_2', 'scene_3'] as SceneId[]) {
+    for (const id of ['scene_1', 'scene_2', 'scene_3', 'scene_4'] as SceneId[]) {
       const bg = localStorage.getItem(getSceneBgKey(id));
       const fg = localStorage.getItem(getSceneFgKey(id));
       if (bg !== null) {
@@ -176,7 +178,7 @@ function persistSceneMediaItem(
 
 const VALID_EXPRESSIONS = new Set<ExpressionId>(EXPRESSION_OPTIONS.map((e) => e.id));
 const VALID_TABS = new Set<StudioTab>(['stage', 'live', 'avatar', 'tracking', 'background', 'scene']);
-const VALID_SCENE_IDS = new Set<SceneId>(['scene_1', 'scene_2', 'scene_3']);
+const VALID_SCENE_IDS = new Set<SceneId>(['scene_1', 'scene_2', 'scene_3', 'scene_4']);
 const VALID_TRANSITION_TYPES = new Set<SceneTransitionType>(['cut', 'fade', 'zoom', 'slide']);
 
 function cloneScenePreset(def: ScenePreset): ScenePreset {
@@ -1424,6 +1426,10 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           hasBg: Boolean(sceneMedia.scene_3?.bg),
           hasFg: Boolean(sceneMedia.scene_3?.fg),
         },
+        scene_4: {
+          hasBg: Boolean(sceneMedia.scene_4?.bg),
+          hasFg: Boolean(sceneMedia.scene_4?.fg),
+        },
       };
       return (
         <ScenePanel
@@ -1436,6 +1442,9 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           customFgImage={customFgImage}
           sceneMediaFlags={sceneMediaFlags}
           transition={sceneTransition}
+          stageCanvasRef={canvasRef}
+          pipShape={trackingSettings.pipShape}
+          pipSize={trackingSettings.pipSize}
           scenePositionLocked={scenePositionLocked}
           onToggleScenePositionLock={() => setScenePositionLocked((v) => !v)}
           onSelectScene={handleApplyScene}
@@ -1736,7 +1745,13 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
                 showSceneMenu ||
                 showExpressionMenu;
               const activeSceneNumber =
-                activeSceneId === 'scene_1' ? '1' : activeSceneId === 'scene_2' ? '2' : '3';
+                activeSceneId === 'scene_1'
+                  ? '1'
+                  : activeSceneId === 'scene_2'
+                    ? '2'
+                    : activeSceneId === 'scene_3'
+                      ? '3'
+                      : '4';
               const hasActiveState =
                 liveMode === 'ai' || live.isSpeaking || expression !== 'neutral';
               return (
@@ -2261,6 +2276,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           hasGiftAlert={Boolean(live.activeGiftAlert)}
           label={avatar.name.trim() || 'Avatar'}
           isTransparentBg={background.preset === 'transparent'}
+          usePipModePreview={activeSceneId === 'scene_4' && mobileSheetTab !== 'avatar'}
           pipShape={trackingSettings.pipShape}
           pipSize={trackingSettings.pipSize}
           canUseSystemPip={systemPip.canUseSystemPip}
@@ -2388,6 +2404,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           roomKey={persona.roomKey}
           uiTheme={uiTheme}
           trackingSettings={trackingSettings}
+          stageCanvasRef={canvasRef}
           canUseSystemPip={systemPip.canUseSystemPip}
           isSystemPipActive={systemPip.isSystemPipActive}
           onEnterSystemPip={() => void systemPip.toggleSystemPip()}

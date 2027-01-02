@@ -39,11 +39,13 @@ import {
 
 import { UI_THEMES, UiThemeId } from '../utils/theme';
 import { PipShape, TrackingSettings } from '../types/vtuber';
+import { PipPreviewBox } from './PipPreviewBox';
 
 interface SettingsModalProps {
   roomKey: string;
   uiTheme: UiThemeId;
   trackingSettings: TrackingSettings;
+  stageCanvasRef?: React.RefObject<HTMLCanvasElement | null>;
   canUseSystemPip?: boolean;
   isSystemPipActive?: boolean;
   onEnterSystemPip?: () => void;
@@ -59,6 +61,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   roomKey,
   uiTheme,
   trackingSettings,
+  stageCanvasRef,
   canUseSystemPip = false,
   isSystemPipActive = false,
   onEnterSystemPip,
@@ -519,6 +522,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
             </button>
 
+            {/* Preview khusus menu PiP Atas Aplikasi Lain */}
+            <PipPreviewBox
+              stageCanvasRef={stageCanvasRef}
+              pipShape={trackingSettings.pipShape || 'normal'}
+              pipSize={trackingSettings.pipSize || 120}
+            />
+
             {/* Bentuk Tampilan PiP */}
             <div className="space-y-1.5 rounded-xl border border-white/8 bg-canvas/70 p-2.5">
               <div className="flex items-center justify-between text-[10px]">
@@ -603,8 +613,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 })}
               </div>
               <p className="text-[9px] leading-snug text-[#8E96A4]">
-                Bisa diperkecil hingga 56px untuk PiP kotak/lingkaran. Pada PiP sistem Android,
-                jendela mengikuti batas minimum OS namun skala tampilan avatar ikut mengecil.
+                Berlaku untuk jendela PiP di atas aplikasi lain (bisa diperkecil hingga 56px).
+                Preview saat kustomisasi avatar tetap tampil penuh.
               </p>
             </div>
 

@@ -218,6 +218,14 @@ export const DEFAULT_SCENE_PRESETS: ScenePreset[] = [
       bannerText: 'SEBENTAR YA · BRB',
     },
   },
+  {
+    id: 'scene_4',
+    label: 'Scene 4',
+    avatar: { ...AVATAR_PRESETS[0] },
+    background: { ...DEFAULT_BACKGROUND_CONFIG, preset: 'podcast_studio' },
+    expression: 'neutral',
+    layers: { ...DEFAULT_SCENE_LAYERS },
+  },
 ];
 
 export const HAIR_SWATCHES = [

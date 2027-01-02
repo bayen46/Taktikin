@@ -8,6 +8,7 @@ interface FloatingAvatarPipProps {
   hasGiftAlert: boolean;
   label: string;
   isTransparentBg?: boolean;
+  usePipModePreview?: boolean;
   pipShape?: PipShape;
   pipSize?: number;
   canUseSystemPip: boolean;
@@ -19,24 +20,27 @@ interface FloatingAvatarPipProps {
 
 /**
  * Clean live preview shown above the mobile bottom sheet whenever a menu is open.
- * Mirrors the main avatar canvas cleanly with no HUD, badges, labels, or floating controls:
- * - normal: full-width uncropped contain preview
- * - square / circle: crisp centered frame sized by pipSize (supports shrinking down to 56px)
+ * - Standard scenes & avatar customization: full-width uncropped contain preview
+ * - Separated PiP Scene slot (Scene 4 when not on Avatar customization tab):
+ *   renders using the shape (Normal/Kotak/Lingkaran) & size (56px-240px) from PiP settings.
  */
 export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
   sourceCanvasRef,
   isTransparentBg = false,
+  usePipModePreview = false,
   pipShape = 'normal',
   pipSize = 120,
 }) => {
-  const frameRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const clampedSize = Math.max(56, Math.min(240, Math.round(pipSize || 120)));
-  const isFramedShape = pipShape === 'square' || pipShape === 'circle';
+  const clampedH = Math.max(56, Math.min(240, Math.round(pipSize || 120)));
+  const isSquareOrCircle = pipShape === 'square' || pipShape === 'circle';
+  const pipW = isSquareOrCircle ? clampedH : Math.max(42, Math.round(clampedH * 0.75));
+  const pipH = clampedH;
 
   useEffect(() => {
-    const container = frameRef.current;
+    const container = containerRef.current;
     const dst = previewCanvasRef.current;
     if (!container || !dst) return;
 
@@ -75,8 +79,8 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
       const dh = dst.height;
       ctx.clearRect(0, 0, dw, dh);
 
-      if (isFramedShape) {
-        // Head-biased square cover crop so avatar face stays centered inside square/circle frame
+      if (usePipModePreview && isSquareOrCircle) {
+        // Head-biased 1:1 cover crop matching Setting -> PiP preview
         const sSide = Math.min(src.width, src.height);
         const sx = (src.width - sSide) * 0.5;
         const sy = Math.max(0, (src.height - sSide) * 0.28);
@@ -110,22 +114,23 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
       observer?.disconnect();
       window.removeEventListener('resize', resize);
     };
-  }, [sourceCanvasRef, isFramedShape, clampedSize]);
+  }, [sourceCanvasRef, usePipModePreview, isSquareOrCircle, pipW, pipH]);
 
-  if (isFramedShape) {
+  if (usePipModePreview) {
     return (
       <div
         className="fixed inset-x-0 top-[40px] bottom-[calc(48vh+3rem)] z-[25] flex items-center justify-center overflow-hidden bg-surface-deep/95 p-2 select-none lg:hidden"
-        aria-label={pipShape === 'circle' ? 'Preview PiP lingkaran' : 'Preview PiP kotak'}
+        aria-label="Preview Scene PiP"
       >
         <div
-          ref={frameRef}
-          style={{
-            width: `${clampedSize}px`,
-            height: `${clampedSize}px`,
-          }}
-          className={`aspect-square max-h-full max-w-full overflow-hidden shadow-2xl ring-1 ring-white/20 ${
-            pipShape === 'circle' ? 'rounded-full' : 'rounded-xl'
+          ref={containerRef}
+          style={{ width: `${pipW}px`, height: `${pipH}px` }}
+          className={`max-h-full max-w-full shrink-0 overflow-hidden shadow-2xl ring-1 ring-white/25 transition-all duration-150 ${
+            pipShape === 'circle'
+              ? 'rounded-full'
+              : pipShape === 'square'
+                ? 'rounded-xl'
+                : 'rounded-lg'
           } ${isTransparentBg ? 'bg-checkerboard' : 'bg-canvas'}`}
         >
           <canvas ref={previewCanvasRef} className="block h-full w-full" />
@@ -136,7 +141,7 @@ export const FloatingAvatarPip: React.FC<FloatingAvatarPipProps> = ({
 
   return (
     <div
-      ref={frameRef}
+      ref={containerRef}
       className={`fixed inset-x-0 top-[40px] bottom-[calc(48vh+3rem)] z-[25] overflow-hidden select-none lg:hidden ${
         isTransparentBg ? 'bg-checkerboard' : 'bg-surface-deep'
       }`}

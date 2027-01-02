@@ -27,6 +27,7 @@ import { BACKGROUND_PRESETS, DEFAULT_BACKGROUND_CONFIG } from '../data/presets';
 import {
   AvatarConfig,
   BackgroundConfig,
+  PipShape,
   SceneId,
   SceneLayerConfig,
   ScenePreset,
@@ -34,6 +35,7 @@ import {
   SceneTransitionType,
 } from '../types/vtuber';
 import { processUploadedImage } from '../utils/imageUpload';
+import { PipPreviewBox } from './PipPreviewBox';
 
 interface ScenePanelProps {
   scenes: ScenePreset[];
@@ -45,6 +47,9 @@ interface ScenePanelProps {
   customFgImage: string | null;
   sceneMediaFlags?: Record<SceneId, { hasBg: boolean; hasFg: boolean }>;
   transition: SceneTransitionConfig;
+  stageCanvasRef?: React.RefObject<HTMLCanvasElement | null>;
+  pipShape?: PipShape;
+  pipSize?: number;
   scenePositionLocked?: boolean;
   onToggleScenePositionLock?: () => void;
   onSelectScene: (sceneId: SceneId) => void;
@@ -92,6 +97,9 @@ export const ScenePanel: React.FC<ScenePanelProps> = ({
   customFgImage,
   sceneMediaFlags,
   transition,
+  stageCanvasRef,
+  pipShape = 'normal',
+  pipSize = 120,
   scenePositionLocked = true,
   onToggleScenePositionLock,
   onSelectScene,
@@ -538,7 +546,7 @@ export const ScenePanel: React.FC<ScenePanelProps> = ({
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-xs font-semibold text-[#F4F5F7]">
             <Clapperboard className="h-3.5 w-3.5 text-accent" />
-            <span>Scenes (3 Slot)</span>
+            <span>Scenes ({scenes.length} Slot)</span>
           </span>
           {onToggleScenePositionLock ? (
             <button
@@ -626,6 +634,11 @@ export const ScenePanel: React.FC<ScenePanelProps> = ({
                         {scene.avatar.name || 'Avatar'}
                         {!scene.layers.showAvatar ? ' · Tanpa Avatar' : ''}
                       </span>
+                      {scene.id === 'scene_4' && (
+                        <span className="shrink-0 rounded bg-accent/20 px-1 py-px text-[8px] font-bold text-accent-soft">
+                          PiP
+                        </span>
+                      )}
                       {sceneMediaFlags?.[scene.id]?.hasBg && (
                         <span className="shrink-0 rounded bg-accent/18 px-1 py-px text-[8px] font-bold text-accent-soft">
                           BG
@@ -692,6 +705,16 @@ export const ScenePanel: React.FC<ScenePanelProps> = ({
             </>
           )}
         </p>
+
+        {/* Preview terpisah mengikuti settingan PiP Mode saat Scene 4 aktif */}
+        {activeSceneId === 'scene_4' && (
+          <PipPreviewBox
+            stageCanvasRef={stageCanvasRef}
+            pipShape={pipShape}
+            pipSize={pipSize}
+            title={`Preview ${activeScene?.label || 'Scene 4'} (Mode PiP)`}
+          />
+        )}
       </section>
 
       {/* 2. Upload Latar Belakang & Latar Depan (Aksesoris) per Scene */}
