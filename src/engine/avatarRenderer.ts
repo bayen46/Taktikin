@@ -1,4 +1,10 @@
-import { AvatarConfig, ExpressionId, TrackingState } from '../types/vtuber';
+import {
+  AvatarConfig,
+  ExpressionId,
+  SourceAccessoryCrop,
+  SourceAccessoryMediaKind,
+  TrackingState,
+} from '../types/vtuber';
 
 export interface PhysicsState {
   hairX: number;
@@ -262,6 +268,81 @@ function getCachedBgImage(url: string): HTMLImageElement | null {
   return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
+const gifDomHostId = 'taktikin-gif-host';
+const gifDomCache = new Map<string, HTMLImageElement>();
+const sourceVideoCache = new Map<string, HTMLVideoElement>();
+
+function ensureGifHost(): HTMLElement | null {
+  if (typeof document === 'undefined' || !document.body) return null;
+  let host = document.getElementById(gifDomHostId);
+  if (!host) {
+    host = document.createElement('div');
+    host.id = gifDomHostId;
+    host.setAttribute('aria-hidden', 'true');
+    host.style.cssText =
+      'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;overflow:hidden;';
+    document.body.appendChild(host);
+  }
+  return host;
+}
+
+function getCachedAnimatedGif(url: string): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  let img = gifDomCache.get(url);
+  if (!img) {
+    if (gifDomCache.size >= 10) {
+      const oldestKey = gifDomCache.keys().next().value;
+      if (oldestKey) {
+        const oldEl = gifDomCache.get(oldestKey);
+        oldEl?.remove();
+        gifDomCache.delete(oldestKey);
+      }
+    }
+    img = document.createElement('img');
+    img.referrerPolicy = 'no-referrer';
+    img.decoding = 'async';
+    img.src = url;
+    const host = ensureGifHost();
+    if (host) {
+      host.appendChild(img);
+    }
+    gifDomCache.set(url, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+function getCachedSourceVideo(url: string): HTMLVideoElement | null {
+  if (typeof document === 'undefined') return null;
+  let video = sourceVideoCache.get(url);
+  if (!video) {
+    if (sourceVideoCache.size >= 8) {
+      const oldestKey = sourceVideoCache.keys().next().value;
+      if (oldestKey) {
+        const oldVid = sourceVideoCache.get(oldestKey);
+        if (oldVid) {
+          oldVid.pause();
+          oldVid.removeAttribute('src');
+          oldVid.load();
+        }
+        sourceVideoCache.delete(oldestKey);
+      }
+    }
+    video = document.createElement('video');
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.autoplay = true;
+    video.preload = 'auto';
+    video.crossOrigin = 'anonymous';
+    video.src = url;
+    video.play().catch(() => {});
+    sourceVideoCache.set(url, video);
+  } else if (video.paused && video.readyState >= 2) {
+    video.play().catch(() => {});
+  }
+  return video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 ? video : null;
+}
+
 export interface BackgroundTransform {
   scale?: number;
   offsetX?: number;
@@ -283,6 +364,24 @@ export interface ForegroundOverlay {
   chromaSpill?: number;
 }
 
+export interface SourceAccessoryRenderLayer {
+  id: string;
+  mediaUrl: string | null;
+  mediaKind: SourceAccessoryMediaKind;
+  visible: boolean;
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  rotation: number;
+  crop: SourceAccessoryCrop;
+  chromaEnabled: boolean;
+  chromaColor: string;
+  chromaSimilarity: number;
+  chromaSmoothness: number;
+  chromaSpill: number;
+}
+
 function parseHexRgb(hex: string): [number, number, number] {
   const clean = (hex || '').trim().replace('#', '');
   const full =
@@ -300,52 +399,33 @@ function parseHexRgb(hex: string): [number, number, number] {
   ];
 }
 
-let cachedChromaKey = '';
-let cachedChromaCanvas: HTMLCanvasElement | null = null;
+const slotChromaCache = new Map<string, { key: string; canvas: HTMLCanvasElement }>();
 
-function getChromaKeyedCanvas(
-  img: HTMLImageElement,
-  imageUrl: string,
+function applyChromaKeyToCanvas(
+  canvas: HTMLCanvasElement,
   hexColor: string,
   similarity: number,
   smoothness: number,
   spill: number
-): HTMLCanvasElement {
-  const sim = Math.round(clamp(Number.isFinite(similarity) ? similarity : 32, 5, 90));
-  const soft = Math.round(clamp(Number.isFinite(smoothness) ? smoothness : 15, 0, 50));
-  const sp = Math.round(clamp(Number.isFinite(spill) ? spill : 35, 0, 100));
-  const color = (hexColor || '#00B140').toUpperCase();
-  const key = `${img.naturalWidth}x${img.naturalHeight}|${color}|${sim}|${soft}|${sp}|${imageUrl.length}|${imageUrl.slice(-32)}`;
-
-  if (cachedChromaCanvas && cachedChromaKey === key) {
-    return cachedChromaCanvas;
-  }
-
-  const canvas = cachedChromaCanvas || document.createElement('canvas');
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
+): void {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return canvas;
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0);
+  if (!ctx || canvas.width <= 0 || canvas.height <= 0) return;
 
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const data = imgData.data;
 
-  const [kr, kg, kb] = parseHexRgb(color);
+  const [kr, kg, kb] = parseHexRgb(hexColor);
   const kMax = Math.max(kr, kg, kb);
   const kMin = Math.min(kr, kg, kb);
   const isNeutralKey = kMax - kMin < 40;
 
-  // YCbCr key reference for lighting-tolerant green/blue/color chroma keying
   const ky = 0.299 * kr + 0.587 * kg + 0.114 * kb;
   const kcb = -0.168736 * kr - 0.331264 * kg + 0.5 * kb;
   const kcr = 0.5 * kr - 0.418688 * kg - 0.081312 * kb;
 
-  const threshold = sim;
-  const feather = Math.max(0.5, soft);
-  const spillStrength = sp / 100;
+  const threshold = clamp(Number.isFinite(similarity) ? similarity : 32, 5, 90);
+  const feather = Math.max(0.5, clamp(Number.isFinite(smoothness) ? smoothness : 15, 0, 50));
+  const spillStrength = clamp(Number.isFinite(spill) ? spill : 35, 0, 100) / 100;
   const isGreenDominant = !isNeutralKey && kg > kr + 12 && kg > kb + 12;
   const isBlueDominant = !isNeutralKey && kb > kr + 12 && kb > kg + 12;
 
@@ -359,7 +439,6 @@ function getChromaKeyedCanvas(
 
     let dist: number;
     if (isNeutralKey) {
-      // RGB Euclidean distance works best for white/black/gray backgrounds
       dist = Math.hypot(r - kr, g - kg, b - kb) / 4.4167;
     } else {
       const y = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -392,7 +471,6 @@ function getChromaKeyedCanvas(
         data[i + 2] = b;
       }
     } else if (spillStrength > 0) {
-      // Mild edge/reflection despill for remaining green/blue bounce light
       if (isGreenDominant) {
         const limit = (r + b) * 0.5 + 14;
         if (g > limit) {
@@ -408,9 +486,163 @@ function getChromaKeyedCanvas(
   }
 
   ctx.putImageData(imgData, 0, 0);
-  cachedChromaKey = key;
-  cachedChromaCanvas = canvas;
+}
+
+function getChromaKeyedCanvas(
+  img: HTMLImageElement,
+  imageUrl: string,
+  hexColor: string,
+  similarity: number,
+  smoothness: number,
+  spill: number
+): HTMLCanvasElement {
+  return getCroppedChromaKeyedCanvas(
+    'fg_legacy',
+    img,
+    imageUrl,
+    0,
+    0,
+    img.naturalWidth,
+    img.naturalHeight,
+    'static',
+    1024,
+    hexColor,
+    similarity,
+    smoothness,
+    spill
+  );
+}
+
+function getCroppedChromaKeyedCanvas(
+  slotKey: string,
+  sourceEl: HTMLImageElement | HTMLVideoElement,
+  mediaUrl: string,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  frameSig: string,
+  maxDim: number,
+  hexColor: string,
+  similarity: number,
+  smoothness: number,
+  spill: number
+): HTMLCanvasElement {
+  const sim = Math.round(clamp(Number.isFinite(similarity) ? similarity : 32, 5, 90));
+  const soft = Math.round(clamp(Number.isFinite(smoothness) ? smoothness : 15, 0, 50));
+  const sp = Math.round(clamp(Number.isFinite(spill) ? spill : 35, 0, 100));
+  const color = (hexColor || '#00B140').toUpperCase();
+  const ratio = Math.min(1, maxDim / Math.max(1, sw, sh));
+  const targetW = Math.max(1, Math.round(sw * ratio));
+  const targetH = Math.max(1, Math.round(sh * ratio));
+  const key = `${targetW}x${targetH}|${Math.round(sx)},${Math.round(sy)},${Math.round(sw)},${Math.round(sh)}|${color}|${sim}|${soft}|${sp}|${frameSig}|${mediaUrl.slice(-36)}`;
+
+  const existing = slotChromaCache.get(slotKey);
+  if (existing && existing.key === key) {
+    return existing.canvas;
+  }
+
+  const canvas = existing?.canvas || document.createElement('canvas');
+  if (canvas.width !== targetW) canvas.width = targetW;
+  if (canvas.height !== targetH) canvas.height = targetH;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return canvas;
+
+  ctx.clearRect(0, 0, targetW, targetH);
+  ctx.drawImage(sourceEl, sx, sy, sw, sh, 0, 0, targetW, targetH);
+  applyChromaKeyToCanvas(canvas, color, sim, soft, sp);
+
+  slotChromaCache.set(slotKey, { key, canvas });
   return canvas;
+}
+
+function drawSourceAccessoryLayer(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  layer: SourceAccessoryRenderLayer
+): void {
+  if (!layer.visible || !layer.mediaUrl) return;
+
+  let sourceEl: HTMLImageElement | HTMLVideoElement | null = null;
+  let natW = 0;
+  let natH = 0;
+  let frameSig = 'static';
+
+  if (layer.mediaKind === 'video') {
+    const vid = getCachedSourceVideo(layer.mediaUrl);
+    if (!vid) return;
+    sourceEl = vid;
+    natW = vid.videoWidth;
+    natH = vid.videoHeight;
+    frameSig = String(Math.floor(vid.currentTime * 30));
+  } else if (layer.mediaKind === 'gif') {
+    const gifImg = getCachedAnimatedGif(layer.mediaUrl);
+    if (!gifImg) return;
+    sourceEl = gifImg;
+    natW = gifImg.naturalWidth;
+    natH = gifImg.naturalHeight;
+    frameSig = String(Math.floor(performance.now() / 50));
+  } else {
+    const img = getCachedBgImage(layer.mediaUrl);
+    if (!img) return;
+    sourceEl = img;
+    natW = img.naturalWidth;
+    natH = img.naturalHeight;
+  }
+
+  if (!sourceEl || natW <= 0 || natH <= 0) return;
+
+  const cropTop = clamp(Number(layer.crop?.top) || 0, 0, 45);
+  const cropBottom = clamp(Number(layer.crop?.bottom) || 0, 0, Math.min(45, 90 - cropTop));
+  const cropLeft = clamp(Number(layer.crop?.left) || 0, 0, 45);
+  const cropRight = clamp(Number(layer.crop?.right) || 0, 0, Math.min(45, 90 - cropLeft));
+
+  const sx = (cropLeft / 100) * natW;
+  const sy = (cropTop / 100) * natH;
+  const sw = Math.max(2, natW * (1 - (cropLeft + cropRight) / 100));
+  const sh = Math.max(2, natH * (1 - (cropTop + cropBottom) / 100));
+
+  const containScale = Math.min(width / sw, height / sh);
+  const drawW = sw * containScale;
+  const drawH = sh * containScale;
+
+  const userScale = clamp(Number.isFinite(layer.scale) ? Number(layer.scale) : 1, 0.1, 3);
+  const ox = clamp(Number.isFinite(layer.x) ? Number(layer.x) : 0, -100, 100) / 100;
+  const oy = clamp(Number.isFinite(layer.y) ? Number(layer.y) : 0, -100, 100) / 100;
+  const rotDeg = clamp(Number.isFinite(layer.rotation) ? Number(layer.rotation) : 0, -180, 180);
+
+  ctx.save();
+  ctx.translate(width * 0.5 + ox * width, height * 0.5 + oy * height);
+  if (rotDeg !== 0) {
+    ctx.rotate((rotDeg * Math.PI) / 180);
+  }
+  if (userScale !== 1) {
+    ctx.scale(userScale, userScale);
+  }
+
+  if (layer.chromaEnabled) {
+    const maxChromaDim = layer.mediaKind === 'image' ? 960 : 520;
+    const keyed = getCroppedChromaKeyedCanvas(
+      layer.id,
+      sourceEl,
+      layer.mediaUrl,
+      sx,
+      sy,
+      sw,
+      sh,
+      frameSig,
+      maxChromaDim,
+      layer.chromaColor || '#00B140',
+      layer.chromaSimilarity ?? 32,
+      layer.chromaSmoothness ?? 15,
+      layer.chromaSpill ?? 35
+    );
+    ctx.drawImage(keyed, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+  } else {
+    ctx.drawImage(sourceEl, sx, sy, sw, sh, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+  }
+  ctx.restore();
 }
 
 export interface SceneRenderOptions {
@@ -437,9 +669,17 @@ export function renderAvatarFrame(
   backgroundTransform?: BackgroundTransform,
   foregroundOverlay?: ForegroundOverlay,
   antiStatic: boolean = true,
-  sceneOptions?: SceneRenderOptions
+  sceneOptions?: SceneRenderOptions,
+  sourceAccessories?: SourceAccessoryRenderLayer[]
 ) {
   ctx.clearRect(0, 0, width, height);
+
+  const sortedSources =
+    sourceAccessories && sourceAccessories.length > 0
+      ? [...sourceAccessories]
+          .filter((item) => item.visible && item.mediaUrl)
+          .sort((a, b) => (a.z ?? 1) - (b.z ?? 1))
+      : [];
 
   const showBackground = sceneOptions?.showBackground !== false;
   const showAvatar = sceneOptions?.showAvatar !== false;
@@ -637,6 +877,13 @@ export function renderAvatarFrame(
     config.offsetY * height * 0.22 +
     (tracking.posY + idlePosY) * 24 * s +
     breath * (antiStatic ? 3.8 : 2.4) * s;
+
+  // --- Back Source Accessories (Z < 0 renders behind avatar, above background) ---
+  for (const acc of sortedSources) {
+    if (acc.z < 0) {
+      drawSourceAccessoryLayer(ctx, width, height, acc);
+    }
+  }
 
   if (showAvatar) {
   ctx.save();
@@ -1542,6 +1789,13 @@ export function renderAvatarFrame(
         : fgImg;
       ctx.drawImage(fgSource, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
       ctx.restore();
+    }
+  }
+
+  // --- Front Source Accessories (Z >= 0 renders in front of avatar) ---
+  for (const acc of sortedSources) {
+    if (acc.z >= 0) {
+      drawSourceAccessoryLayer(ctx, width, height, acc);
     }
   }
 

@@ -102,6 +102,37 @@ export interface BackgroundConfig {
   fgChromaSpill: number; // 0 to 100 (%)
 }
 
+export type SourceAccessoryMediaKind = 'image' | 'gif' | 'video';
+
+export interface SourceAccessoryCrop {
+  top: number; // 0 to 45 (%)
+  right: number; // 0 to 45 (%)
+  bottom: number; // 0 to 45 (%)
+  left: number; // 0 to 45 (%)
+}
+
+export interface SourceAccessoryItem {
+  id: string; // 'acc_1' .. 'acc_6'
+  slotIndex: number; // 1..6
+  name: string;
+  formatLabel: string; // 'JPG' | 'PNG' | 'GIF' | 'WEBM' | 'MP4' | ''
+  mediaKind: SourceAccessoryMediaKind;
+  mimeType: string;
+  hasMedia: boolean;
+  visible: boolean;
+  x: number; // -100 to 100 (% of stage width)
+  y: number; // -100 to 100 (% of stage height)
+  z: number; // -5 to 5 (< 0 behind avatar, >= 0 in front of avatar)
+  scale: number; // 0.1 to 3.0
+  rotation: number; // -180 to 180 (degrees)
+  crop: SourceAccessoryCrop;
+  chromaEnabled: boolean;
+  chromaColor: string;
+  chromaSimilarity: number; // 5 to 90 (%)
+  chromaSmoothness: number; // 0 to 50 (%)
+  chromaSpill: number; // 0 to 100 (%)
+}
+
 export type StudioTab = 'stage' | 'live' | 'avatar' | 'tracking' | 'background' | 'scene';
 
 export type SceneId = 'scene_1' | 'scene_2' | 'scene_3' | 'scene_4';

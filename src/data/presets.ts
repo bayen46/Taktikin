@@ -9,6 +9,7 @@ import {
   SceneLayerConfig,
   ScenePreset,
   SceneTransitionConfig,
+  SourceAccessoryItem,
   TrackingSettings,
 } from '../types/vtuber';
 import podcastStudioBgUrl from '../assets/images/podcast_studio_bg_1798650762740.jpg';
@@ -167,6 +168,48 @@ export const DEFAULT_BACKGROUND_CONFIG = {
   fgChromaSmoothness: 15,
   fgChromaSpill: 35,
 };
+
+export const SOURCE_ACCESSORY_SLOT_IDS = [
+  'acc_1',
+  'acc_2',
+  'acc_3',
+  'acc_4',
+  'acc_5',
+  'acc_6',
+] as const;
+
+export function createDefaultSourceAccessory(slotIndex: number): SourceAccessoryItem {
+  return {
+    id: `acc_${slotIndex}`,
+    slotIndex,
+    name: `Aksesoris ${slotIndex}`,
+    formatLabel: '',
+    mediaKind: 'image',
+    mimeType: '',
+    hasMedia: false,
+    visible: true,
+    x: 0,
+    y: 0,
+    z: 1,
+    scale: 1,
+    rotation: 0,
+    crop: { top: 0, right: 0, bottom: 0, left: 0 },
+    chromaEnabled: false,
+    chromaColor: '#00B140',
+    chromaSimilarity: 32,
+    chromaSmoothness: 15,
+    chromaSpill: 35,
+  };
+}
+
+export const DEFAULT_SOURCE_ACCESSORIES: SourceAccessoryItem[] = [
+  createDefaultSourceAccessory(1),
+  createDefaultSourceAccessory(2),
+  createDefaultSourceAccessory(3),
+  createDefaultSourceAccessory(4),
+  createDefaultSourceAccessory(5),
+  createDefaultSourceAccessory(6),
+];
 
 export const DEFAULT_SCENE_LAYERS: SceneLayerConfig = {
   showBackground: true,

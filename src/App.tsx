@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Camera,
@@ -6,7 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  Image as ImageIcon,
+  Layers,
   LayoutGrid,
   PictureInPicture2,
   Radio,
@@ -25,7 +25,6 @@ import { AvatarStage } from './components/AvatarStage';
 import { FloatingAvatarPip } from './components/FloatingAvatarPip';
 import {
   AvatarPanel,
-  BackgroundPanel,
   TrackingPanel,
 } from './components/InspectorPanels';
 import { ExternalCameraModal, extractExtCamRoomKey } from './components/ExternalCameraModal';
@@ -34,17 +33,27 @@ import { LiveStreamPanel } from './components/LiveStreamPanel';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { ScenePanel } from './components/ScenePanel';
 import { SettingsModal } from './components/SettingsModal';
+import { SourcesPanel } from './components/SourcesPanel';
 import { DownloadApkModal } from './components/DownloadApkModal';
+import { SourceAccessoryRenderLayer } from './engine/avatarRenderer';
 import { apiUrl, isNativeApk } from './utils/api';
 import { setAppRecordingBusy } from './utils/autoUpdate';
+import {
+  deleteAccessoryBlob,
+  loadAllAccessoryBlobs,
+  processSourceMediaFile,
+  saveAccessoryBlob,
+} from './utils/sourceMediaStorage';
 import { applyUiTheme, loadStoredUiTheme, UiThemeId } from './utils/theme';
 import {
   AVATAR_PRESETS,
+  createDefaultSourceAccessory,
   DEFAULT_BACKGROUND_CONFIG,
   DEFAULT_LIVE_PERSONA,
   DEFAULT_SCENE_LAYERS,
   DEFAULT_SCENE_PRESETS,
   DEFAULT_SCENE_TRANSITION,
+  DEFAULT_SOURCE_ACCESSORIES,
   DEFAULT_TRACKING_SETTINGS,
   EXPRESSION_OPTIONS,
   generateRoomKey,
@@ -66,6 +75,7 @@ import {
   ScenePreset,
   SceneTransitionConfig,
   SceneTransitionType,
+  SourceAccessoryItem,
   StudioTab,
   TrackingSettings,
 } from './types/vtuber';
@@ -87,6 +97,7 @@ const STORAGE_KEYS = {
   scenePositionLock: 'kirovt_scene_pos_lock_v1',
   sceneBgPrefix: 'kirovt_scene_bg_',
   sceneFgPrefix: 'kirovt_scene_fg_',
+  sourceAccessories: 'kirovt_source_accessories_v1',
   legacyDeckPresets: 'kirovt_deck_presets_v1',
   legacyActiveDeck: 'kirovt_active_deck_v1',
 };
@@ -299,6 +310,61 @@ function loadStoredSceneTransition(): SceneTransitionConfig {
   }
 }
 
+function loadStoredSourceAccessories(): SourceAccessoryItem[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.sourceAccessories);
+    if (!raw) return DEFAULT_SOURCE_ACCESSORIES.map((d) => ({ ...d, crop: { ...d.crop } }));
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return DEFAULT_SOURCE_ACCESSORIES.map((d) => ({ ...d, crop: { ...d.crop } }));
+    }
+    return DEFAULT_SOURCE_ACCESSORIES.map((def) => {
+      const found = parsed.find((x) => x && typeof x === 'object' && x.id === def.id);
+      if (!found) return { ...def, crop: { ...def.crop } };
+      const mediaKind =
+        found.mediaKind === 'gif' || found.mediaKind === 'video' || found.mediaKind === 'image'
+          ? found.mediaKind
+          : def.mediaKind;
+      const num = (v: unknown, min: number, max: number, fallback: number) =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+      const c = found.crop && typeof found.crop === 'object' ? found.crop : {};
+      return {
+        id: def.id,
+        slotIndex: def.slotIndex,
+        name: typeof found.name === 'string' ? found.name.slice(0, 60) : def.name,
+        formatLabel:
+          typeof found.formatLabel === 'string' ? found.formatLabel.slice(0, 8) : def.formatLabel,
+        mediaKind,
+        mimeType: typeof found.mimeType === 'string' ? found.mimeType.slice(0, 40) : def.mimeType,
+        hasMedia: typeof found.hasMedia === 'boolean' ? found.hasMedia : def.hasMedia,
+        visible: typeof found.visible === 'boolean' ? found.visible : def.visible,
+        x: num(found.x, -100, 100, def.x),
+        y: num(found.y, -100, 100, def.y),
+        z: num(found.z, -5, 5, def.z),
+        scale: num(found.scale, 0.1, 3, def.scale),
+        rotation: num(found.rotation, -180, 180, def.rotation),
+        crop: {
+          top: num(c.top, 0, 45, def.crop.top),
+          bottom: num(c.bottom, 0, 45, def.crop.bottom),
+          left: num(c.left, 0, 45, def.crop.left),
+          right: num(c.right, 0, 45, def.crop.right),
+        },
+        chromaEnabled:
+          typeof found.chromaEnabled === 'boolean' ? found.chromaEnabled : def.chromaEnabled,
+        chromaColor:
+          typeof found.chromaColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(found.chromaColor)
+            ? found.chromaColor.toUpperCase()
+            : def.chromaColor,
+        chromaSimilarity: num(found.chromaSimilarity, 5, 90, def.chromaSimilarity),
+        chromaSmoothness: num(found.chromaSmoothness, 0, 50, def.chromaSmoothness),
+        chromaSpill: num(found.chromaSpill, 0, 100, def.chromaSpill),
+      };
+    });
+  } catch {
+    return DEFAULT_SOURCE_ACCESSORIES.map((d) => ({ ...d, crop: { ...d.crop } }));
+  }
+}
+
 function loadStored<T extends Record<string, any>>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -398,6 +464,12 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
   });
   const [activeSceneId, setActiveSceneId] = useState<SceneId>(() => loadInitialActiveSceneId());
   const [sceneMedia, setSceneMedia] = useState<SceneMediaMap>(() => loadStoredSceneMedia());
+  const [sourceAccessories, setSourceAccessories] = useState<SourceAccessoryItem[]>(() =>
+    loadStoredSourceAccessories()
+  );
+  const [accessoryUrls, setAccessoryUrls] = useState<Record<string, string>>({});
+  const accessoryUrlsRef = useRef<Record<string, string>>({});
+  accessoryUrlsRef.current = accessoryUrls;
   const customBgImage = sceneMedia[activeSceneId]?.bg ?? null;
   const customFgImage = sceneMedia[activeSceneId]?.fg ?? null;
   const [background, setBackground] = useState<BackgroundConfig>(() => {
@@ -639,6 +711,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     trackingSettings,
     background,
     sceneMedia,
+    sourceAccessories,
     persona,
     liveMode,
     expression,
@@ -653,6 +726,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     trackingSettings,
     background,
     sceneMedia,
+    sourceAccessories,
     persona,
     liveMode,
     expression,
@@ -669,6 +743,10 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       localStorage.setItem(STORAGE_KEYS.avatar, JSON.stringify(snap.avatar));
       localStorage.setItem(STORAGE_KEYS.tracking, JSON.stringify(snap.trackingSettings));
       localStorage.setItem(STORAGE_KEYS.background, JSON.stringify(snap.background));
+      localStorage.setItem(
+        STORAGE_KEYS.sourceAccessories,
+        JSON.stringify(snap.sourceAccessories)
+      );
       const activeMedia = snap.sceneMedia[snap.activeSceneId];
       if (activeMedia) {
         persistSceneMediaItem(snap.activeSceneId, 'bg', activeMedia.bg);
@@ -690,6 +768,29 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     } catch {
       // ignore quota or storage access errors
     }
+  }, []);
+
+  // Hydrate Aksesoris media blobs from IndexedDB on mount and revoke object URLs on unmount
+  useEffect(() => {
+    let cancelled = false;
+    loadAllAccessoryBlobs()
+      .then((blobs) => {
+        if (cancelled) return;
+        const urls: Record<string, string> = {};
+        for (const [slotId, blob] of Object.entries(blobs)) {
+          urls[slotId] = URL.createObjectURL(blob);
+        }
+        setAccessoryUrls(urls);
+      })
+      .catch(() => {
+        // ignore if IndexedDB is unavailable
+      });
+    return () => {
+      cancelled = true;
+      for (const url of Object.values(accessoryUrlsRef.current)) {
+        if (url) URL.revokeObjectURL(url);
+      }
+    };
   }, []);
 
   // Persist user preferences immediately when changed
@@ -716,6 +817,17 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
       // ignore quota errors
     }
   }, [background]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.sourceAccessories,
+        JSON.stringify(sourceAccessories)
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }, [sourceAccessories]);
 
   useEffect(() => {
     try {
@@ -1314,6 +1426,89 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     return persisted;
   };
 
+  const handleUploadSourceAccessory = useCallback(async (slotId: string, file: File) => {
+    const processed = await processSourceMediaFile(file);
+    await saveAccessoryBlob(slotId, processed.blob);
+    const nextUrl = URL.createObjectURL(processed.blob);
+    setAccessoryUrls((prev) => {
+      const oldUrl = prev[slotId];
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      return { ...prev, [slotId]: nextUrl };
+    });
+    setSourceAccessories((prev) =>
+      prev.map((item) =>
+        item.id === slotId
+          ? {
+              ...item,
+              name: processed.fileName,
+              formatLabel: processed.formatLabel,
+              mediaKind: processed.mediaKind,
+              mimeType: processed.mimeType,
+              hasMedia: true,
+              visible: true,
+            }
+          : item
+      )
+    );
+  }, []);
+
+  const handleUpdateSourceAccessory = useCallback(
+    (slotId: string, patch: Partial<SourceAccessoryItem>) => {
+      setSourceAccessories((prev) =>
+        prev.map((item) =>
+          item.id === slotId
+            ? {
+                ...item,
+                ...patch,
+                crop: patch.crop ? { ...item.crop, ...patch.crop } : item.crop,
+              }
+            : item
+        )
+      );
+    },
+    []
+  );
+
+  const handleRemoveSourceAccessory = useCallback((slotId: string) => {
+    setAccessoryUrls((prev) => {
+      const oldUrl = prev[slotId];
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      const next = { ...prev };
+      delete next[slotId];
+      return next;
+    });
+    deleteAccessoryBlob(slotId).catch(() => {
+      // ignore cleanup errors
+    });
+    setSourceAccessories((prev) =>
+      prev.map((item) =>
+        item.id === slotId ? createDefaultSourceAccessory(item.slotIndex) : item
+      )
+    );
+  }, []);
+
+  const sourceAccessoryLayers = useMemo<SourceAccessoryRenderLayer[]>(
+    () =>
+      sourceAccessories.map((item) => ({
+        id: item.id,
+        mediaUrl: item.hasMedia ? accessoryUrls[item.id] ?? null : null,
+        mediaKind: item.mediaKind,
+        visible: item.visible,
+        x: item.x,
+        y: item.y,
+        z: item.z,
+        scale: item.scale,
+        rotation: item.rotation,
+        crop: item.crop,
+        chromaEnabled: item.chromaEnabled,
+        chromaColor: item.chromaColor,
+        chromaSimilarity: item.chromaSimilarity,
+        chromaSmoothness: item.chromaSmoothness,
+        chromaSpill: item.chromaSpill,
+      })),
+    [sourceAccessories, accessoryUrls]
+  );
+
   const handleUpdatePersona = (patch: Partial<LivePersona>) => {
     setPersona((prev) => ({ ...prev, ...patch }));
   };
@@ -1397,16 +1592,21 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     }
     if (tab === 'background') {
       return (
-        <BackgroundPanel
+        <SourcesPanel
+          accessories={sourceAccessories}
+          accessoryUrls={accessoryUrls}
           background={background}
           isRecording={recorder.isRecording}
           recordingSeconds={recorder.recordingSeconds}
           recordError={recorder.recordError}
           isExtCamBroadcasting={isExtCamBroadcasting}
           extCamReceivers={extCamReceivers}
+          onUploadAccessory={handleUploadSourceAccessory}
+          onUpdateAccessory={handleUpdateSourceAccessory}
+          onRemoveAccessory={handleRemoveSourceAccessory}
           onOpenExtCam={() => setShowExtCamModal(true)}
           onOpenDownloadApk={showBrowserApkMenu ? () => setShowDownloadApkModal(true) : undefined}
-          onChange={handleUpdateBackground}
+          onChangeBackground={handleUpdateBackground}
           onSnapshot={() => recorder.takeSnapshot(avatar.name.trim() || 'Avatar')}
           onToggleRecord={() => recorder.toggleRecording(avatar.name.trim() || 'Avatar')}
         />
@@ -1485,7 +1685,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     live: 'Live Stream TikTok',
     avatar: 'Kustom Avatar',
     tracking: 'Kamera',
-    background: 'Latar & Ekspor',
+    background: 'Sources',
     scene: 'Kustomisasi Scene',
   };
 
@@ -1521,9 +1721,9 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
     },
     {
       id: 'background',
-      label: 'Latar',
-      shortLabel: 'Latar',
-      icon: <ImageIcon className="h-[15px] w-[15px]" />,
+      label: 'Sources',
+      shortLabel: 'Sources',
+      icon: <Layers className="h-[15px] w-[15px]" />,
     },
     {
       id: 'scene',
@@ -1707,6 +1907,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               background={background}
               customBgImage={customBgImage}
               customFgImage={customFgImage}
+              sourceAccessories={sourceAccessoryLayers}
               settings={trackingSettings}
               activeSource={tracker.activeSource}
               isCameraActive={tracker.isCameraActive}
@@ -2247,7 +2448,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
 
         {/* Desktop Right Inspector Dock */}
         {!effectiveFullscreen && (
-          <aside className="hidden w-[296px] shrink-0 flex-col border-l border-white/8 bg-surface lg:flex">
+          <aside className="hidden w-[316px] shrink-0 flex-col border-l border-white/8 bg-surface lg:flex">
             <div className="flex h-9 shrink-0 items-center justify-between border-b border-white/8 px-3">
               <h2 className="font-display text-xs font-semibold text-[#F4F5F7]">
                 {panelTitle[activeTab]}

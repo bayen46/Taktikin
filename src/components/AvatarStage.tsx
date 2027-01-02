@@ -8,6 +8,7 @@ import {
 import {
   createPhysicsState,
   renderAvatarFrame,
+  SourceAccessoryRenderLayer,
   stepPhysics,
 } from '../engine/avatarRenderer';
 import { BACKGROUND_PRESETS } from '../data/presets';
@@ -57,6 +58,7 @@ interface AvatarStageProps {
   sceneLayers?: SceneLayerConfig;
   sceneTransition?: SceneTransitionConfig;
   sceneSwitchSeq?: number;
+  sourceAccessories?: SourceAccessoryRenderLayer[];
   activeGiftAlert: GiftAlertBanner | null;
   stageCaption: StageCaption | null;
   onDismissCaption: () => void;
@@ -97,6 +99,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
   sceneLayers,
   sceneTransition,
   sceneSwitchSeq = 0,
+  sourceAccessories,
   activeGiftAlert,
   stageCaption,
   onDismissCaption,
@@ -263,6 +266,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
     settings,
     activeSource,
     sceneLayers,
+    sourceAccessories,
   });
   useEffect(() => {
     propsRef.current = {
@@ -274,8 +278,19 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
       settings,
       activeSource,
       sceneLayers,
+      sourceAccessories,
     };
-  }, [avatar, expression, background, customBgImage, customFgImage, settings, activeSource, sceneLayers]);
+  }, [
+    avatar,
+    expression,
+    background,
+    customBgImage,
+    customFgImage,
+    settings,
+    activeSource,
+    sceneLayers,
+    sourceAccessories,
+  ]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -322,6 +337,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
         settings: curSettings,
         activeSource: curSrc,
         sceneLayers: curSceneLayers,
+        sourceAccessories: curSourceAccessories,
       } = propsRef.current;
 
       const track = trackingRef.current;
@@ -455,7 +471,8 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
               bannerPosition: curSceneLayers.bannerPosition,
               bannerAccentColor: curAvatar.accessoryColor,
             }
-          : undefined
+          : undefined,
+        curSourceAccessories
       );
 
       // Composite OBS-style scene transition directly onto canvas (captured by PiP & Recorder)

@@ -959,9 +959,9 @@ export const BackgroundPanel: React.FC<BackgroundPanelProps> = ({
           </div>
         )}
         <p className="text-[9.5px] leading-snug text-[#9AA0AD]">
-          Upload gambar latar, aksesoris depan, dan pengaturan posisi kini ada di menu{' '}
-          <strong className="text-[#E2E5EC]">Scene</strong> agar tiap preset Scene tersimpan
-          terpisah.
+          Upload aksesoris 6 slot (JPG, PNG, GIF, WebM, MP4) tersedia di bagian{' '}
+          <strong className="text-[#E2E5EC]">Aksesoris</strong> di atas, sedangkan gambar latar
+          per-Scene ada di menu <strong className="text-[#E2E5EC]">Scene</strong>.
         </p>
       </section>
 
