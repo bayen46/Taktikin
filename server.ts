@@ -8,16 +8,20 @@ import { GoogleGenAI } from '@google/genai';
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
-// Shared Gemini client (server-side only)
+// Shared module-scope Gemini client (server-side only, reuses HTTP keep-alive pool)
+let cachedAiClient: GoogleGenAI | null | undefined;
 function getAiClient(): GoogleGenAI | null {
+  if (cachedAiClient !== undefined) return cachedAiClient;
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    cachedAiClient = null;
     return null;
   }
-  return new GoogleGenAI({
+  cachedAiClient = new GoogleGenAI({
     apiKey,
     httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
   });
+  return cachedAiClient;
 }
 
 // Dedicated module-scope audioAi client with v1beta for Gemini 3.8 TTS
@@ -1026,30 +1030,21 @@ async function startServer() {
     res.json({ ok: true, receivers: clients?.size ?? 0 });
   });
 
-  // Server-side Gemini endpoint for AI VTuber Live Mode
-  app.post('/api/tiktok-ai/respond', async (req: Request, res: Response) => {
-    const clientIp = req.ip || 'local';
-    if (!checkRateLimit(aiRateMap, clientIp, 45)) {
-      res.status(429).json({
-        error: 'Batas permintaan AI per menit tercapai. Tunggu sebentar lalu coba lagi.',
-      });
-      return;
+  class AiRouteError extends Error {
+    status: number;
+    constructor(status: number, message: string) {
+      super(message);
+      this.status = status;
     }
+  }
 
-    const ai = getAiClient();
-    if (!ai) {
-      res.status(503).json({
-        error:
-          'GEMINI_API_KEY belum terpasang. Pastikan API key sudah dikonfigurasi di Settings > Secrets.',
-      });
-      return;
-    }
-
-    const body = req.body ?? {};
+  async function generateTikTokAiReply(
+    ai: GoogleGenAI,
+    body: Record<string, unknown>
+  ): Promise<{ reply: string; expression: string; gesture: string }> {
     const eventType = typeof body.eventType === 'string' ? body.eventType.toLowerCase() : '';
     if (!ALLOWED_EVENT_TYPES.has(eventType)) {
-      res.status(400).json({ error: 'eventType tidak valid.' });
-      return;
+      throw new AiRouteError(400, 'eventType tidak valid.');
     }
 
     const user = cleanString(body.user, 40) || 'Penonton';
@@ -1063,7 +1058,7 @@ async function startServer() {
     const topic = cleanString(body.topic, 120) || 'ngobrol santai bareng penonton';
     const slogan = cleanString(body.slogan, 160);
     const comedyLevel = extractSafeNumber(body.comedyLevel, 0, 100, 50);
-    const fastMode = Boolean(body.fastMode);
+    const fastMode = body.fastMode !== false;
     const customInstruction = cleanMultilineString(body.customInstruction, 2000);
     const voiceGender =
       body.voiceGender === 'female' || body.voiceGender === 'male' ? body.voiceGender : 'auto';
@@ -1137,6 +1132,10 @@ async function startServer() {
         model: modelName,
         input: prompt,
         system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: fastMode ? 'minimal' : 'low',
+          max_output_tokens: fastMode ? 140 : 220,
+        },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -1174,8 +1173,7 @@ async function startServer() {
 
       const rawText = interaction.output_text?.trim() || '';
       if (!rawText) {
-        res.status(502).json({ error: 'Respons AI kosong. Silakan coba lagi.' });
-        return;
+        throw new AiRouteError(502, 'Respons AI kosong. Silakan coba lagi.');
       }
 
       let parsed: { reply?: unknown; expression?: unknown; gesture?: unknown };
@@ -1196,29 +1194,61 @@ async function startServer() {
           : 'nod';
 
       if (!reply) {
-        res.status(502).json({ error: 'Format balasan AI tidak sesuai.' });
-        return;
+        throw new AiRouteError(502, 'Format balasan AI tidak sesuai.');
       }
 
-      res.json({ reply, expression, gesture });
+      return { reply, expression, gesture };
     } catch (err: unknown) {
+      if (err instanceof AiRouteError) throw err;
       const msg = err instanceof Error ? err.message : 'Gagal menghubungi layanan AI.';
       const status =
         typeof (err as { status?: number })?.status === 'number'
           ? (err as { status: number }).status
           : 502;
       if (status === 403 || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
-        res.status(403).json({
-          error: 'API key tidak valid atau tidak memiliki izin. Periksa Settings > Secrets.',
-        });
-        return;
+        throw new AiRouteError(
+          403,
+          'API key tidak valid atau tidak memiliki izin. Periksa Settings > Secrets.'
+        );
       }
       if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
-        res.status(429).json({
-          error: 'Kuota API Gemini sedang penuh. Tunggu sebentar atau periksa tier API key Anda.',
-        });
+        throw new AiRouteError(
+          429,
+          'Kuota API Gemini sedang penuh. Tunggu sebentar atau periksa tier API key Anda.'
+        );
+      }
+      throw new AiRouteError(502, `Gagal membuat balasan AI: ${msg}`);
+    }
+  }
+
+  // Server-side Gemini endpoint for AI VTuber Live Mode
+  app.post('/api/tiktok-ai/respond', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'local';
+    if (!checkRateLimit(aiRateMap, clientIp, 45)) {
+      res.status(429).json({
+        error: 'Batas permintaan AI per menit tercapai. Tunggu sebentar lalu coba lagi.',
+      });
+      return;
+    }
+
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY belum terpasang. Pastikan API key sudah dikonfigurasi di Settings > Secrets.',
+      });
+      return;
+    }
+
+    try {
+      const result = await generateTikTokAiReply(ai, (req.body ?? {}) as Record<string, unknown>);
+      res.json(result);
+    } catch (err: unknown) {
+      if (err instanceof AiRouteError) {
+        res.status(err.status).json({ error: err.message });
         return;
       }
+      const msg = err instanceof Error ? err.message : 'Gagal menghubungi layanan AI.';
       res.status(502).json({ error: `Gagal membuat balasan AI: ${msg}` });
     }
   });
@@ -1226,9 +1256,50 @@ async function startServer() {
   const TTS_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'] as const;
   const TTS_QUOTA_COOLDOWN_MS = 60_000;
   const TTS_CACHE_TTL_MS = 10 * 60_000;
-  const TTS_CACHE_MAX_ITEMS = 40;
+  const TTS_CACHE_MAX_ITEMS = 50;
   const ttsModelCooldownUntil = new Map<string, number>();
-  const ttsAudioCache = new Map<string, { audioBase64: string; mimeType: string; voice: string; expiresAt: number }>();
+  const ttsAudioCache = new Map<
+    string,
+    { pcmBase64: string; wavBase64?: string; voice: string; expiresAt: number }
+  >();
+
+  const wrapPcmBase64ToWavBase64 = (pcmBase64: string): string => {
+    const pcmBuf = Buffer.from(pcmBase64, 'base64');
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0);
+    header.writeUInt32LE(36 + pcmBuf.length, 4);
+    header.write('WAVE', 8);
+    header.write('fmt ', 12);
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20);
+    header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(24000, 24);
+    header.writeUInt32LE(48000, 28);
+    header.writeUInt16LE(2, 32);
+    header.writeUInt16LE(16, 34);
+    header.write('data', 36);
+    header.writeUInt32LE(pcmBuf.length, 40);
+    return Buffer.concat([header, pcmBuf]).toString('base64');
+  };
+
+  const stripWavBase64ToPcmBase64 = (wavBase64: string): string => {
+    const wavBuf = Buffer.from(wavBase64, 'base64');
+    if (wavBuf.length <= 44 || wavBuf.toString('ascii', 0, 4) !== 'RIFF') {
+      return wavBase64;
+    }
+    let offset = 12;
+    while (offset + 8 <= wavBuf.length) {
+      const chunkId = wavBuf.toString('ascii', offset, offset + 4);
+      const chunkSize = wavBuf.readUInt32LE(offset + 4);
+      const dataStart = offset + 8;
+      if (chunkId === 'data') {
+        const dataEnd = Math.min(wavBuf.length, dataStart + chunkSize);
+        return wavBuf.subarray(dataStart, dataEnd).toString('base64');
+      }
+      offset = dataStart + chunkSize + (chunkSize % 2);
+    }
+    return wavBuf.subarray(44).toString('base64');
+  };
 
   const isGeminiQuotaError = (err: unknown): boolean => {
     const status =
@@ -1285,7 +1356,7 @@ async function startServer() {
 
   const setCachedTtsAudio = (
     key: string,
-    payload: { audioBase64: string; mimeType: string; voice: string }
+    payload: { pcmBase64: string; wavBase64?: string; voice: string }
   ) => {
     if (ttsAudioCache.size >= TTS_CACHE_MAX_ITEMS) {
       const oldestKey = ttsAudioCache.keys().next().value;
@@ -1303,6 +1374,328 @@ async function startServer() {
       error: `Kuota suara Gemini sedang penuh. Otomatis beralih ke suara perangkat selama ~${safeRetry} detik.`,
     });
   };
+
+  const openNdjsonStream = (req: Request, res: Response) => {
+    if (res.headersSent) return;
+    req.socket?.setNoDelay?.(true);
+    res.socket?.setNoDelay?.(true);
+    res.status(200);
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+  };
+
+  const DEFAULT_TTS_STYLE = 'Hangat, ceria, cepat seperti komedian stand-up Indonesia yang akrab';
+
+  const makeTtsCacheKey = (voice: string, styleDesc: string, text: string) =>
+    `${voice}|${styleDesc}|${text.toLowerCase()}`;
+
+  async function streamGeminiTtsChunks({
+    req,
+    res,
+    text,
+    voice,
+    styleDesc,
+    abortSignal,
+    metaAlreadySent,
+  }: {
+    req: Request;
+    res: Response;
+    text: string;
+    voice: string;
+    styleDesc: string;
+    abortSignal: AbortSignal;
+    metaAlreadySent: boolean;
+  }): Promise<boolean> {
+    if (!audioAi) {
+      if (metaAlreadySent && !res.writableEnded) {
+        res.write(`${JSON.stringify({ ttsError: 'GEMINI_API_KEY belum terpasang.' })}\n`);
+        res.end();
+      } else if (!res.headersSent) {
+        res.status(503).json({
+          error:
+            'GEMINI_API_KEY belum terpasang. Pastikan API key sudah dikonfigurasi di Settings > Secrets.',
+        });
+      }
+      return false;
+    }
+
+    const cacheable = text.length <= 180;
+    const cacheKey = cacheable ? makeTtsCacheKey(voice, styleDesc, text) : '';
+    if (cacheable) {
+      const cached = getCachedTtsAudio(cacheKey);
+      if (cached?.pcmBase64) {
+        openNdjsonStream(req, res);
+        if (!res.writableEnded) {
+          res.write(`${JSON.stringify({ chunk: cached.pcmBase64 })}\n`);
+          res.write(`${JSON.stringify({ done: true })}\n`);
+          res.end();
+        }
+        return true;
+      }
+    }
+
+    const { models, retryAfterSec } = getAvailableTtsModels();
+    if (models.length === 0) {
+      const safeRetry = Math.max(10, Math.min(300, Math.round(retryAfterSec || 60)));
+      if (metaAlreadySent) {
+        if (!res.writableEnded) {
+          res.write(
+            `${JSON.stringify({
+              ttsQuota: {
+                code: 'QUOTA_EXCEEDED',
+                retryAfterSec: safeRetry,
+                error: `Kuota suara Gemini sedang penuh. Otomatis beralih ke suara perangkat selama ~${safeRetry} detik.`,
+              },
+            })}\n`
+          );
+          res.end();
+        }
+      } else {
+        sendTtsQuotaResponse(res, safeRetry);
+      }
+      return false;
+    }
+
+    let lastErr: unknown = null;
+    let sawQuotaErr = false;
+
+    for (const model of models) {
+      if (abortSignal.aborted || res.writableEnded) return false;
+      try {
+        const stream = await audioAi.interactions.create({
+          model,
+          input: [
+            {
+              type: 'text',
+              text,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style: styleDesc,
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
+              {
+                language: 'id-ID',
+                voice,
+              },
+            ],
+          },
+          stream: true,
+          store: false,
+        });
+
+        let sentAnyChunk = false;
+        const collectedBuffers: Buffer[] = cacheable ? [] : [];
+
+        for await (const event of stream) {
+          if (abortSignal.aborted || res.writableEnded) break;
+          if (event.event_type === 'step.delta' && event.delta?.type === 'audio' && event.delta.data) {
+            if (!res.headersSent) {
+              openNdjsonStream(req, res);
+            }
+            sentAnyChunk = true;
+            if (cacheable) {
+              collectedBuffers.push(Buffer.from(event.delta.data, 'base64'));
+            }
+            res.write(`${JSON.stringify({ chunk: event.delta.data })}\n`);
+          }
+        }
+
+        if (abortSignal.aborted) return false;
+
+        if (!sentAnyChunk) {
+          lastErr = new Error('Audio streaming kosong.');
+          continue;
+        }
+
+        if (cacheable && collectedBuffers.length > 0) {
+          const combined = Buffer.concat(collectedBuffers);
+          if (combined.length > 0 && combined.length <= 2_500_000) {
+            setCachedTtsAudio(cacheKey, {
+              pcmBase64: combined.toString('base64'),
+              voice,
+            });
+          }
+        }
+
+        if (!res.writableEnded) {
+          res.write(`${JSON.stringify({ done: true })}\n`);
+          res.end();
+        }
+        return true;
+      } catch (err: unknown) {
+        if (abortSignal.aborted) return false;
+        lastErr = err;
+
+        if (isGeminiAuthError(err)) {
+          if (metaAlreadySent && !res.writableEnded) {
+            res.write(
+              `${JSON.stringify({
+                ttsError: 'API key tidak valid atau tidak memiliki izin untuk TTS.',
+              })}\n`
+            );
+            res.end();
+          } else if (!res.headersSent) {
+            res.status(403).json({
+              error: 'API key tidak valid atau tidak memiliki izin untuk TTS.',
+            });
+          }
+          return false;
+        }
+
+        if (isGeminiQuotaError(err)) {
+          sawQuotaErr = true;
+          ttsModelCooldownUntil.set(model, Date.now() + TTS_QUOTA_COOLDOWN_MS);
+          continue;
+        }
+
+        if (res.headersSent) {
+          const msg = err instanceof Error ? err.message : 'Gagal membuat streaming TTS.';
+          if (!res.writableEnded) {
+            const payload = metaAlreadySent ? { ttsError: msg } : { error: msg };
+            res.write(`${JSON.stringify(payload)}\n`);
+            res.end();
+          }
+          return false;
+        }
+        break;
+      }
+    }
+
+    if (sawQuotaErr) {
+      const nextRetry = getAvailableTtsModels().retryAfterSec;
+      const safeRetry = Math.max(10, Math.min(300, Math.round(nextRetry || 60)));
+      if (metaAlreadySent && !res.writableEnded) {
+        res.write(
+          `${JSON.stringify({
+            ttsQuota: {
+              code: 'QUOTA_EXCEEDED',
+              retryAfterSec: safeRetry,
+              error: `Kuota suara Gemini sedang penuh. Otomatis beralih ke suara perangkat selama ~${safeRetry} detik.`,
+            },
+          })}\n`
+        );
+        res.end();
+      } else if (!res.headersSent) {
+        sendTtsQuotaResponse(res, safeRetry);
+      } else if (!res.writableEnded) {
+        res.write(
+          `${JSON.stringify({
+            code: 'QUOTA_EXCEEDED',
+            retryAfterSec: safeRetry,
+            error: 'Kuota suara Gemini sedang penuh.',
+          })}\n`
+        );
+        res.end();
+      }
+      return false;
+    }
+
+    const msg = lastErr instanceof Error ? lastErr.message : 'Gagal membuat streaming TTS.';
+    if (metaAlreadySent && !res.writableEnded) {
+      res.write(`${JSON.stringify({ ttsError: msg })}\n`);
+      res.end();
+    } else if (!res.headersSent) {
+      res.status(502).json({ error: `Gagal membuat streaming suara TTS: ${msg}` });
+    } else if (!res.writableEnded) {
+      res.write(`${JSON.stringify({ error: msg })}\n`);
+      res.end();
+    }
+    return false;
+  }
+
+  // Combined single-hop AI reply + Gemini TTS streaming endpoint (eliminates 2nd mobile RTT)
+  app.post('/api/tiktok-ai/respond-and-tts-stream', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'local';
+    if (!checkRateLimit(aiRateMap, clientIp, 45)) {
+      res.status(429).json({
+        error: 'Batas permintaan AI per menit tercapai. Tunggu sebentar lalu coba lagi.',
+      });
+      return;
+    }
+
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY belum terpasang. Pastikan API key sudah dikonfigurasi di Settings > Secrets.',
+      });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const abortController = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    });
+
+    let aiResult: { reply: string; expression: string; gesture: string };
+    try {
+      aiResult = await generateTikTokAiReply(ai, body);
+    } catch (err: unknown) {
+      if (abortController.signal.aborted) return;
+      if (err instanceof AiRouteError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      const msg = err instanceof Error ? err.message : 'Gagal menghubungi layanan AI.';
+      res.status(502).json({ error: `Gagal membuat balasan AI: ${msg}` });
+      return;
+    }
+
+    if (abortController.signal.aborted) return;
+
+    openNdjsonStream(req, res);
+    res.write(`${JSON.stringify({ meta: aiResult })}\n`);
+
+    const ttsEnabled = Boolean(body.ttsEnabled);
+    const requestedVoice = cleanString(body.ttsVoice, 24);
+    const hasValidVoice = Boolean(requestedVoice && ALLOWED_TTS_VOICES.has(requestedVoice));
+    const styleDesc = cleanString(body.ttsStyleDesc, 200) || DEFAULT_TTS_STYLE;
+
+    if (!ttsEnabled || !hasValidVoice) {
+      if (!res.writableEnded) {
+        res.write(`${JSON.stringify({ done: true, ttsSkipped: true })}\n`);
+        res.end();
+      }
+      return;
+    }
+
+    if (!checkRateLimit(ttsRateMap, clientIp, 45)) {
+      if (!res.writableEnded) {
+        res.write(
+          `${JSON.stringify({
+            ttsQuota: {
+              code: 'QUOTA_EXCEEDED',
+              retryAfterSec: 20,
+              error: 'Kuota permintaan suara per menit tercapai. Beralih sementara ke suara perangkat.',
+            },
+          })}\n`
+        );
+        res.end();
+      }
+      return;
+    }
+
+    await streamGeminiTtsChunks({
+      req,
+      res,
+      text: aiResult.reply,
+      voice: requestedVoice,
+      styleDesc,
+      abortSignal: abortController.signal,
+      metaAlreadySent: true,
+    });
+  });
 
   // Server-side Gemini TTS endpoint (gemini-3.8-flash-lite-tts with fallback to gemini-3.8-flash-tts)
   app.post('/api/tiktok-ai/tts', async (req: Request, res: Response) => {
@@ -1329,18 +1722,18 @@ async function startServer() {
 
     const requestedVoice = cleanString(body.voice, 24);
     const voice = ALLOWED_TTS_VOICES.has(requestedVoice) ? requestedVoice : 'Puck';
-    const styleDesc =
-      cleanString(body.styleDesc, 200) ||
-      'Hangat, ceria, cepat seperti komedian stand-up Indonesia yang akrab';
+    const styleDesc = cleanString(body.styleDesc, 200) || DEFAULT_TTS_STYLE;
 
     const cacheable = text.length <= 180;
-    const cacheKey = cacheable ? `${voice}|${styleDesc}|${text.toLowerCase()}` : '';
+    const cacheKey = cacheable ? makeTtsCacheKey(voice, styleDesc, text) : '';
     if (cacheable) {
       const cached = getCachedTtsAudio(cacheKey);
       if (cached) {
+        const wavBase64 = cached.wavBase64 || wrapPcmBase64ToWavBase64(cached.pcmBase64);
+        cached.wavBase64 = wavBase64;
         res.json({
-          audioBase64: cached.audioBase64,
-          mimeType: cached.mimeType,
+          audioBase64: wavBase64,
+          mimeType: 'audio/wav',
           voice: cached.voice,
         });
         return;
@@ -1396,7 +1789,11 @@ async function startServer() {
           voice,
         };
         if (cacheable) {
-          setCachedTtsAudio(cacheKey, payload);
+          setCachedTtsAudio(cacheKey, {
+            pcmBase64: stripWavBase64ToPcmBase64(audio.data),
+            wavBase64: audio.data,
+            voice,
+          });
         }
         res.json(payload);
         return;
@@ -1434,14 +1831,6 @@ async function startServer() {
       return;
     }
 
-    if (!audioAi) {
-      res.status(503).json({
-        error:
-          'GEMINI_API_KEY belum terpasang. Pastikan API key sudah dikonfigurasi di Settings > Secrets.',
-      });
-      return;
-    }
-
     const body = req.body ?? {};
     const text = cleanString(body.text, 400);
     if (!text) {
@@ -1451,15 +1840,7 @@ async function startServer() {
 
     const requestedVoice = cleanString(body.voice, 24);
     const voice = ALLOWED_TTS_VOICES.has(requestedVoice) ? requestedVoice : 'Puck';
-    const styleDesc =
-      cleanString(body.styleDesc, 200) ||
-      'Hangat, ceria, cepat seperti komedian stand-up Indonesia yang akrab';
-
-    const { models, retryAfterSec } = getAvailableTtsModels();
-    if (models.length === 0) {
-      sendTtsQuotaResponse(res, retryAfterSec);
-      return;
-    }
+    const styleDesc = cleanString(body.styleDesc, 200) || DEFAULT_TTS_STYLE;
 
     const abortController = new AbortController();
     res.on('close', () => {
@@ -1468,126 +1849,15 @@ async function startServer() {
       }
     });
 
-    let lastErr: unknown = null;
-    let sawQuotaErr = false;
-
-    for (const model of models) {
-      if (abortController.signal.aborted) return;
-      try {
-        const stream = await audioAi.interactions.create({
-          model,
-          input: [
-            {
-              type: 'text',
-              text,
-              annotations: [
-                {
-                  type: 'speech_metadata',
-                  style: styleDesc,
-                },
-              ],
-            },
-          ],
-          response_format: { type: 'audio' },
-          generation_config: {
-            speech_config: [
-              {
-                language: 'id-ID',
-                voice,
-              },
-            ],
-          },
-          stream: true,
-          store: false,
-        });
-
-        let sentAnyChunk = false;
-        let headersOpened = false;
-
-        for await (const event of stream) {
-          if (abortController.signal.aborted || res.writableEnded) break;
-          if (event.event_type === 'step.delta' && event.delta?.type === 'audio' && event.delta.data) {
-            if (!headersOpened) {
-              headersOpened = true;
-              res.status(200);
-              res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-              res.setHeader('Cache-Control', 'no-cache, no-transform');
-              res.setHeader('X-Accel-Buffering', 'no');
-              res.flushHeaders?.();
-            }
-            sentAnyChunk = true;
-            res.write(`${JSON.stringify({ chunk: event.delta.data })}\n`);
-          }
-        }
-
-        if (abortController.signal.aborted) return;
-
-        if (!sentAnyChunk) {
-          if (!headersOpened) {
-            lastErr = new Error('Audio streaming kosong.');
-            continue;
-          }
-          if (!res.writableEnded) {
-            res.write(`${JSON.stringify({ error: 'Audio streaming kosong.' })}\n`);
-            res.end();
-          }
-          return;
-        }
-
-        if (!res.writableEnded) {
-          res.write(`${JSON.stringify({ done: true })}\n`);
-          res.end();
-        }
-        return;
-      } catch (err: unknown) {
-        if (abortController.signal.aborted) return;
-        lastErr = err;
-
-        if (res.headersSent) {
-          if (isGeminiQuotaError(err)) {
-            ttsModelCooldownUntil.set(model, Date.now() + TTS_QUOTA_COOLDOWN_MS);
-            if (!res.writableEnded) {
-              res.write(
-                `${JSON.stringify({
-                  code: 'QUOTA_EXCEEDED',
-                  retryAfterSec: 60,
-                  error: 'Kuota suara Gemini sedang penuh.',
-                })}\n`
-              );
-              res.end();
-            }
-            return;
-          }
-          const msg = err instanceof Error ? err.message : 'Gagal membuat streaming TTS.';
-          if (!res.writableEnded) {
-            res.write(`${JSON.stringify({ error: msg })}\n`);
-            res.end();
-          }
-          return;
-        }
-
-        if (isGeminiAuthError(err)) {
-          res.status(403).json({
-            error: 'API key tidak valid atau tidak memiliki izin untuk TTS.',
-          });
-          return;
-        }
-        if (isGeminiQuotaError(err)) {
-          sawQuotaErr = true;
-          ttsModelCooldownUntil.set(model, Date.now() + TTS_QUOTA_COOLDOWN_MS);
-          continue;
-        }
-        break;
-      }
-    }
-
-    if (sawQuotaErr) {
-      const nextRetry = getAvailableTtsModels().retryAfterSec;
-      sendTtsQuotaResponse(res, nextRetry);
-      return;
-    }
-    const msg = lastErr instanceof Error ? lastErr.message : 'Gagal membuat streaming TTS.';
-    res.status(502).json({ error: `Gagal membuat streaming suara TTS: ${msg}` });
+    await streamGeminiTtsChunks({
+      req,
+      res,
+      text,
+      voice,
+      styleDesc,
+      abortSignal: abortController.signal,
+      metaAlreadySent: false,
+    });
   });
 
   // Mount Vite middleware in dev or static build in production

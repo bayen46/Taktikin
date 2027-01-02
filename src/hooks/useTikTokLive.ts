@@ -11,6 +11,14 @@ import {
   TikTokConnectionStatus,
 } from '../types/vtuber';
 import { apiUrl, formatServerConnectionError } from '../utils/api';
+import {
+  createPcmStreamSession,
+  getCachedClientPcm,
+  mergeFloat32Chunks,
+  PcmStreamSession,
+  setCachedClientPcm,
+  warmUpPcmAudio,
+} from '../utils/pcmStreamPlayer';
 
 interface UseTikTokLiveOptions {
   liveMode: LiveMode;
@@ -106,8 +114,7 @@ export function useTikTokLive({
   const processingRef = useRef(false);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioUrlRef = useRef<string | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const activeStreamSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const activePcmSessionRef = useRef<PcmStreamSession | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
   const ttsCooldownUntilRef = useRef<number>(0);
   const speakGenRef = useRef(0);
@@ -224,17 +231,13 @@ export function useTikTokLive({
       window.clearTimeout(speakTimerRef.current);
       speakTimerRef.current = null;
     }
-    if (activeStreamSourcesRef.current.size > 0) {
-      for (const src of activeStreamSourcesRef.current) {
-        try {
-          src.onended = null;
-          src.stop();
-          src.disconnect();
-        } catch {
-          // ignore already-stopped node
-        }
+    if (activePcmSessionRef.current) {
+      try {
+        activePcmSessionRef.current.abort();
+      } catch {
+        // ignore PCM abort error
       }
-      activeStreamSourcesRef.current.clear();
+      activePcmSessionRef.current = null;
     }
     if (activeAudioRef.current) {
       try {
@@ -330,8 +333,102 @@ export function useTikTokLive({
     }
   }, []);
 
+  const speakWithDeviceTts = useCallback(
+    (text: string, gen: number, rate: number, volume: number, fallbackMs: number): Promise<void> => {
+      return new Promise((resolve) => {
+        if (gen !== speakGenRef.current) {
+          resolve();
+          return;
+        }
+        const p = personaRef.current;
+
+        const startFallbackLipSync = () => {
+          if (gen !== speakGenRef.current) {
+            resolve();
+            return;
+          }
+          aiSpeakingRef.current = true;
+          setIsSpeaking(true);
+          speakTimerRef.current = window.setTimeout(() => {
+            if (gen === speakGenRef.current) {
+              aiSpeakingRef.current = false;
+              setIsSpeaking(false);
+            }
+            resolve();
+          }, fallbackMs);
+        };
+
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+          startFallbackLipSync();
+          return;
+        }
+
+        try {
+          const utter = new SpeechSynthesisUtterance(text);
+          const voices = window.speechSynthesis.getVoices();
+          const selected = p.speechVoiceURI
+            ? voices.find((v) => makeVoiceKey(v) === p.speechVoiceURI) ||
+              voices.find((v) => v.voiceURI === p.speechVoiceURI)
+            : undefined;
+          const idVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('id'));
+          const desiredGender = p.voiceGender || 'auto';
+          const genderMatchedIdVoice =
+            desiredGender !== 'auto'
+              ? idVoices.find((v) => inferVoiceGender(v) === desiredGender)
+              : undefined;
+          const idVoice = genderMatchedIdVoice || idVoices[0];
+          const chosenVoice = selected || idVoice;
+
+          if (chosenVoice) {
+            utter.voice = chosenVoice;
+            utter.lang = chosenVoice.lang || 'id-ID';
+          } else {
+            utter.lang = 'id-ID';
+          }
+
+          utter.rate = rate;
+          utter.pitch = Math.max(0.5, Math.min(2.0, p.speechPitch || 1.15));
+          utter.volume = volume;
+
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            if (speakTimerRef.current) {
+              window.clearTimeout(speakTimerRef.current);
+              speakTimerRef.current = null;
+            }
+            if (gen === speakGenRef.current) {
+              aiSpeakingRef.current = false;
+              setIsSpeaking(false);
+            }
+            resolve();
+          };
+
+          utter.onstart = () => {
+            if (gen !== speakGenRef.current) return;
+            aiSpeakingRef.current = true;
+            setIsSpeaking(true);
+          };
+          utter.onend = finish;
+          utter.onerror = finish;
+
+          speakTimerRef.current = window.setTimeout(finish, fallbackMs + 3500);
+
+          aiSpeakingRef.current = true;
+          setIsSpeaking(true);
+          window.speechSynthesis.speak(utter);
+        } catch {
+          startFallbackLipSync();
+        }
+      });
+    },
+    []
+  );
+
   const speakText = useCallback(
     (text: string, forceTts = false): Promise<void> => {
+      warmUpPcmAudio();
       return new Promise((resolve) => {
         stopSpeaking();
         const gen = speakGenRef.current;
@@ -358,73 +455,7 @@ export function useTikTokLive({
         };
 
         const speakWithBrowserTts = () => {
-          if (gen !== speakGenRef.current) {
-            resolve();
-            return;
-          }
-          if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-            startFallbackLipSync();
-            return;
-          }
-
-          try {
-            const utter = new SpeechSynthesisUtterance(text);
-            const voices = window.speechSynthesis.getVoices();
-            const selected = p.speechVoiceURI
-              ? voices.find((v) => makeVoiceKey(v) === p.speechVoiceURI) ||
-                voices.find((v) => v.voiceURI === p.speechVoiceURI)
-              : undefined;
-            const idVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('id'));
-            const desiredGender = p.voiceGender || 'auto';
-            const genderMatchedIdVoice =
-              desiredGender !== 'auto'
-                ? idVoices.find((v) => inferVoiceGender(v) === desiredGender)
-                : undefined;
-            const idVoice = genderMatchedIdVoice || idVoices[0];
-            const chosenVoice = selected || idVoice;
-
-            if (chosenVoice) {
-              utter.voice = chosenVoice;
-              utter.lang = chosenVoice.lang || 'id-ID';
-            } else {
-              utter.lang = 'id-ID';
-            }
-
-            utter.rate = rate;
-            utter.pitch = Math.max(0.5, Math.min(2.0, p.speechPitch || 1.15));
-            utter.volume = volume;
-
-            let settled = false;
-            const finish = () => {
-              if (settled) return;
-              settled = true;
-              if (speakTimerRef.current) {
-                window.clearTimeout(speakTimerRef.current);
-                speakTimerRef.current = null;
-              }
-              if (gen === speakGenRef.current) {
-                aiSpeakingRef.current = false;
-                setIsSpeaking(false);
-              }
-              resolve();
-            };
-
-            utter.onstart = () => {
-              if (gen !== speakGenRef.current) return;
-              aiSpeakingRef.current = true;
-              setIsSpeaking(true);
-            };
-            utter.onend = finish;
-            utter.onerror = finish;
-
-            speakTimerRef.current = window.setTimeout(finish, fallbackMs + 3500);
-
-            aiSpeakingRef.current = true;
-            setIsSpeaking(true);
-            window.speechSynthesis.speak(utter);
-          } catch {
-            startFallbackLipSync();
-          }
+          void speakWithDeviceTts(text, gen, rate, volume, fallbackMs).then(resolve);
         };
 
         if (!forceTts && !p.ttsEnabled) {
@@ -435,6 +466,41 @@ export function useTikTokLive({
         const aiVoice = typeof p.geminiTtsVoice === 'string' ? p.geminiTtsVoice.trim() : '';
         if (!aiVoice) {
           speakWithBrowserTts();
+          return;
+        }
+
+        const styleDesc = p.ttsVoiceStyleDesc || '';
+        const cachedSamples = getCachedClientPcm(aiVoice, styleDesc, text);
+        if (cachedSamples && cachedSamples.length > 0) {
+          void (async () => {
+            const session = await createPcmStreamSession({
+              volume,
+              onStart: () => {
+                if (gen === speakGenRef.current) {
+                  aiSpeakingRef.current = true;
+                  setIsSpeaking(true);
+                }
+              },
+              onEnd: () => {
+                if (gen === speakGenRef.current) {
+                  aiSpeakingRef.current = false;
+                  setIsSpeaking(false);
+                }
+              },
+            });
+            if (!session || gen !== speakGenRef.current) {
+              session?.abort();
+              speakWithBrowserTts();
+              return;
+            }
+            activePcmSessionRef.current = session;
+            session.pushSamples(cachedSamples);
+            await session.finish();
+            if (activePcmSessionRef.current === session) {
+              activePcmSessionRef.current = null;
+            }
+            resolve();
+          })();
           return;
         }
 
@@ -458,42 +524,52 @@ export function useTikTokLive({
         }
 
         const streamGeminiTts = async (
-          aiVoice: string,
+          voice: string,
           controller: AbortController
         ): Promise<boolean> => {
-          if (
-            typeof window === 'undefined' ||
-            (typeof AudioContext === 'undefined' &&
-              typeof (window as unknown as { webkitAudioContext?: typeof AudioContext })
-                .webkitAudioContext === 'undefined')
-          ) {
+          const [session, res] = await Promise.all([
+            createPcmStreamSession({
+              volume,
+              onStart: () => {
+                if (gen === speakGenRef.current) {
+                  aiSpeakingRef.current = true;
+                  setIsSpeaking(true);
+                }
+              },
+              onEnd: () => {
+                if (gen === speakGenRef.current) {
+                  aiSpeakingRef.current = false;
+                  setIsSpeaking(false);
+                }
+              },
+            }),
+            fetch(apiUrl('/api/tiktok-ai/tts-stream'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                text,
+                voice,
+                styleDesc,
+              }),
+            }),
+          ]);
+
+          if (!session) {
+            controller.abort();
             return false;
           }
-
-          const AudioCtx =
-            window.AudioContext ||
-            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-
-          if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
-            audioCtxRef.current = new AudioCtx();
+          if (gen !== speakGenRef.current || controller.signal.aborted) {
+            session.abort();
+            return false;
           }
-          const ctx = audioCtxRef.current;
-          if (ctx.state === 'suspended') {
-            await ctx.resume().catch(() => {});
-          }
-
-          const res = await fetch(apiUrl('/api/tiktok-ai/tts-stream'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              text,
-              voice: aiVoice,
-              styleDesc: p.ttsVoiceStyleDesc || '',
-            }),
-          });
+          activePcmSessionRef.current = session;
 
           if (!res.ok || !res.body) {
+            session.abort();
+            if (activePcmSessionRef.current === session) {
+              activePcmSessionRef.current = null;
+            }
             const errData = (await res.json().catch(() => ({}))) as {
               error?: string;
               code?: string;
@@ -510,76 +586,12 @@ export function useTikTokLive({
             throw new Error(message);
           }
 
-          const gain = ctx.createGain();
-          gain.gain.value = volume;
-          gain.connect(ctx.destination);
-
           const reader = res.body.getReader();
           const decoder = new TextDecoder();
+          const cacheable = text.trim().length <= 180;
+          const chunksToCache: Float32Array[] = [];
           let lineBuf = '';
-          let carryByte: number | null = null;
-          let scheduledEnd = ctx.currentTime + 0.03;
-          let startedSpeaking = false;
-          let lastSource: AudioBufferSourceNode | null = null;
-
-          const schedulePcmBase64 = (b64: string) => {
-            const bin = window.atob(b64);
-            const totalLen = bin.length + (carryByte !== null ? 1 : 0);
-            const usableBytes = totalLen - (totalLen % 2);
-            if (usableBytes <= 0) {
-              if (bin.length === 1 && carryByte === null) {
-                carryByte = bin.charCodeAt(0);
-              }
-              return;
-            }
-
-            const byteBuf = new Uint8Array(usableBytes);
-            let offset = 0;
-            if (carryByte !== null) {
-              byteBuf[0] = carryByte;
-              offset = 1;
-              carryByte = null;
-            }
-            const copyCount = usableBytes - offset;
-            for (let i = 0; i < copyCount; i++) {
-              byteBuf[offset + i] = bin.charCodeAt(i);
-            }
-            if (copyCount < bin.length) {
-              carryByte = bin.charCodeAt(copyCount);
-            }
-
-            const sampleCount = usableBytes / 2;
-            const view = new DataView(byteBuf.buffer);
-            const floatSamples = new Float32Array(sampleCount);
-            for (let i = 0; i < sampleCount; i++) {
-              floatSamples[i] = view.getInt16(i * 2, true) / 32768;
-            }
-
-            const audioBuf = ctx.createBuffer(1, sampleCount, 24000);
-            audioBuf.copyToChannel(floatSamples, 0);
-
-            const source = ctx.createBufferSource();
-            source.buffer = audioBuf;
-            source.connect(gain);
-
-            const startAt = Math.max(ctx.currentTime + 0.025, scheduledEnd);
-            scheduledEnd = startAt + audioBuf.duration;
-            activeStreamSourcesRef.current.add(source);
-            lastSource = source;
-
-            source.onended = () => {
-              activeStreamSourcesRef.current.delete(source);
-              source.disconnect();
-            };
-
-            if (!startedSpeaking && gen === speakGenRef.current) {
-              startedSpeaking = true;
-              aiSpeakingRef.current = true;
-              setIsSpeaking(true);
-            }
-
-            source.start(startAt);
-          };
+          let receivedAudio = false;
 
           while (true) {
             if (gen !== speakGenRef.current || controller.signal.aborted) {
@@ -588,7 +600,10 @@ export function useTikTokLive({
               } catch {
                 // ignore cancel
               }
-              gain.disconnect();
+              session.abort();
+              if (activePcmSessionRef.current === session) {
+                activePcmSessionRef.current = null;
+              }
               return true;
             }
 
@@ -614,13 +629,21 @@ export function useTikTokLive({
                 continue;
               }
               if (msg.error) {
+                session.abort();
+                if (activePcmSessionRef.current === session) {
+                  activePcmSessionRef.current = null;
+                }
                 if (msg.code === 'QUOTA_EXCEEDED' || isQuotaMessage(msg.error)) {
                   throw new TtsQuotaError(msg.error, msg.retryAfterSec);
                 }
                 throw new Error(msg.error);
               }
               if (msg.chunk) {
-                schedulePcmBase64(msg.chunk);
+                const samples = session.pushBase64(msg.chunk);
+                if (samples.length > 0) {
+                  receivedAudio = true;
+                  if (cacheable) chunksToCache.push(samples);
+                }
               }
             }
           }
@@ -634,52 +657,44 @@ export function useTikTokLive({
                 retryAfterSec?: number;
               };
               if (tail.error) {
+                session.abort();
+                if (activePcmSessionRef.current === session) {
+                  activePcmSessionRef.current = null;
+                }
                 if (tail.code === 'QUOTA_EXCEEDED' || isQuotaMessage(tail.error)) {
                   throw new TtsQuotaError(tail.error, tail.retryAfterSec);
                 }
                 throw new Error(tail.error);
               }
-              if (tail.chunk) schedulePcmBase64(tail.chunk);
+              if (tail.chunk) {
+                const samples = session.pushBase64(tail.chunk);
+                if (samples.length > 0) {
+                  receivedAudio = true;
+                  if (cacheable) chunksToCache.push(samples);
+                }
+              }
             } catch (e) {
               if (e instanceof TtsQuotaError) throw e;
-              if (e instanceof Error && !startedSpeaking) throw e;
+              if (e instanceof Error && !receivedAudio) throw e;
             }
           }
 
-          if (!startedSpeaking) {
-            gain.disconnect();
+          if (!receivedAudio) {
+            session.abort();
+            if (activePcmSessionRef.current === session) {
+              activePcmSessionRef.current = null;
+            }
             return false;
           }
 
-          const remainingMs = Math.max(0, (scheduledEnd - ctx.currentTime) * 1000);
-          await new Promise<void>((resPlay) => {
-            let doneWait = false;
-            const finishWait = () => {
-              if (doneWait) return;
-              doneWait = true;
-              if (speakTimerRef.current) {
-                window.clearTimeout(speakTimerRef.current);
-                speakTimerRef.current = null;
-              }
-              gain.disconnect();
-              if (gen === speakGenRef.current) {
-                aiSpeakingRef.current = false;
-                setIsSpeaking(false);
-              }
-              resPlay();
-            };
+          if (cacheable && chunksToCache.length > 0) {
+            setCachedClientPcm(voice, styleDesc, text, mergeFloat32Chunks(chunksToCache));
+          }
 
-            if (lastSource) {
-              const prevEnded = lastSource.onended;
-              const capturedLast = lastSource;
-              lastSource.onended = (ev) => {
-                if (typeof prevEnded === 'function') prevEnded.call(capturedLast, ev);
-                finishWait();
-              };
-            }
-            speakTimerRef.current = window.setTimeout(finishWait, remainingMs + 250);
-          });
-
+          await session.finish();
+          if (activePcmSessionRef.current === session) {
+            activePcmSessionRef.current = null;
+          }
           return true;
         };
 
@@ -724,7 +739,7 @@ export function useTikTokLive({
               body: JSON.stringify({
                 text,
                 voice: aiVoice,
-                styleDesc: p.ttsVoiceStyleDesc || '',
+                styleDesc,
               }),
             });
 
@@ -834,11 +849,12 @@ export function useTikTokLive({
         })();
       });
     },
-    [stopSpeaking]
+    [speakWithDeviceTts, stopSpeaking]
   );
 
   const previewVoice = useCallback(
     (sampleText?: string) => {
+      warmUpPcmAudio();
       const p = personaRef.current;
       const customSample = sampleText?.trim();
       const text = customSample
@@ -851,70 +867,78 @@ export function useTikTokLive({
     [speakText]
   );
 
-  const fetchAiReplyForEvent = useCallback((ev: LiveEvent): Promise<AiReplyPayload> => {
-    const existing = prefetchMapRef.current.get(ev.id);
-    if (existing) return existing;
+  const buildRespondRequestBody = useCallback((ev: LiveEvent) => {
+    const recentContext = eventsRef.current
+      .filter((item) => item.status === 'done' && item.id !== ev.id)
+      .slice(0, 3)
+      .reverse()
+      .map((item) => `${item.user}: ${item.text} -> ${item.aiReply || ''}`);
 
-    const task = (async (): Promise<AiReplyPayload> => {
-      const recentContext = eventsRef.current
-        .filter((item) => item.status === 'done' && item.id !== ev.id)
-        .slice(0, 3)
-        .reverse()
-        .map((item) => `${item.user}: ${item.text} -> ${item.aiReply || ''}`);
+    const p = personaRef.current;
+    return {
+      eventType: ev.type,
+      user: ev.user,
+      text: ev.text,
+      giftName: ev.giftName,
+      coins: ev.coins,
+      repeatCount: ev.repeatCount,
+      hostName: p.hostName,
+      style: p.style,
+      topic: p.topic,
+      slogan: p.slogan || '',
+      comedyLevel: typeof p.comedyLevel === 'number' ? p.comedyLevel : 50,
+      fastMode: p.fastReplyMode !== false,
+      customInstruction: p.customInstruction,
+      voiceGender: p.voiceGender || 'auto',
+      recentContext,
+    };
+  }, []);
 
-      const p = personaRef.current;
-      const doFetch = async () => {
-        return fetch(apiUrl('/api/tiktok-ai/respond'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            eventType: ev.type,
-            user: ev.user,
-            text: ev.text,
-            giftName: ev.giftName,
-            coins: ev.coins,
-            repeatCount: ev.repeatCount,
-            hostName: p.hostName,
-            style: p.style,
-            topic: p.topic,
-            slogan: p.slogan || '',
-            comedyLevel: typeof p.comedyLevel === 'number' ? p.comedyLevel : 50,
-            fastMode: p.fastReplyMode !== false,
-            customInstruction: p.customInstruction,
-            voiceGender: p.voiceGender || 'auto',
-            recentContext,
-          }),
-        });
-      };
+  const fetchAiReplyForEvent = useCallback(
+    (ev: LiveEvent): Promise<AiReplyPayload> => {
+      const existing = prefetchMapRef.current.get(ev.id);
+      if (existing) return existing;
 
-      let res: Response;
-      try {
-        res = await doFetch();
-      } catch {
-        // Retry once after brief 1200ms delay in case of transient mobile connection blip
+      const task = (async (): Promise<AiReplyPayload> => {
+        const payload = buildRespondRequestBody(ev);
+        const doFetch = async () => {
+          return fetch(apiUrl('/api/tiktok-ai/respond'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+        };
+
+        let res: Response;
         try {
-          await new Promise((resolve) => setTimeout(resolve, 1200));
           res = await doFetch();
         } catch {
-          throw new Error(formatServerConnectionError());
+          // Retry once after brief 900ms delay in case of transient mobile connection blip
+          try {
+            await new Promise((resolve) => setTimeout(resolve, 900));
+            res = await doFetch();
+          } catch {
+            throw new Error(formatServerConnectionError());
+          }
         }
-      }
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || `Gagal menghubungi AI (HTTP ${res.status}).`);
-      }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || `Gagal menghubungi AI (HTTP ${res.status}).`);
+        }
 
-      return {
-        reply: data.reply,
-        expression: data.expression || 'happy',
-        gesture: data.gesture || 'nod',
-      };
-    })();
+        return {
+          reply: data.reply,
+          expression: data.expression || 'happy',
+          gesture: data.gesture || 'nod',
+        };
+      })();
 
-    prefetchMapRef.current.set(ev.id, task);
-    return task;
-  }, []);
+      prefetchMapRef.current.set(ev.id, task);
+      return task;
+    },
+    [buildRespondRequestBody]
+  );
 
   const pickNextQueuedEvent = useCallback((excludeId?: string): LiveEvent | null => {
     const queued = eventsRef.current.filter((e) => e.status === 'queued' && e.id !== excludeId);
@@ -951,12 +975,259 @@ export function useTikTokLive({
         prev.map((item) => (item.id === ev.id ? { ...item, status: 'processing' } : item))
       );
 
+      const p = personaRef.current;
+      const aiVoice = typeof p.geminiTtsVoice === 'string' ? p.geminiTtsVoice.trim() : '';
+      const styleDesc = p.ttsVoiceStyleDesc || '';
+      const canUseSingleHopStream =
+        !prefetchMapRef.current.has(ev.id) &&
+        p.fastReplyMode !== false &&
+        p.ttsEnabled &&
+        Boolean(aiVoice) &&
+        Date.now() >= ttsCooldownUntilRef.current;
+
+      const scheduleNextPrefetch = () => {
+        const latestPersona = personaRef.current;
+        if (latestPersona.fastReplyMode !== false && latestPersona.autoReply && liveModeRef.current === 'ai') {
+          const nextEv = pickNextQueuedEvent(ev.id);
+          if (nextEv && !prefetchMapRef.current.has(nextEv.id)) {
+            void fetchAiReplyForEvent(nextEv).catch(() => {
+              prefetchMapRef.current.delete(nextEv.id);
+            });
+          }
+        }
+      };
+
       try {
+        if (canUseSingleHopStream) {
+          stopSpeaking();
+          const gen = speakGenRef.current;
+          const controller = new AbortController();
+          ttsAbortRef.current = controller;
+
+          const rate = Math.max(0.5, Math.min(1.8, p.speechRate || 1.05));
+          const volume = Math.max(0.1, Math.min(1.0, p.speechVolume ?? 1.0));
+
+          const sessionPromise = createPcmStreamSession({
+            volume,
+            onStart: () => {
+              if (gen === speakGenRef.current) {
+                aiSpeakingRef.current = true;
+                setIsSpeaking(true);
+              }
+            },
+            onEnd: () => {
+              if (gen === speakGenRef.current) {
+                aiSpeakingRef.current = false;
+                setIsSpeaking(false);
+              }
+            },
+          });
+
+          try {
+            const res = await fetch(apiUrl('/api/tiktok-ai/respond-and-tts-stream'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                ...buildRespondRequestBody(ev),
+                ttsEnabled: true,
+                ttsVoice: aiVoice,
+                ttsStyleDesc: styleDesc,
+              }),
+            });
+
+            if (activeProcessIdRef.current !== procId || gen !== speakGenRef.current) {
+              const s = await sessionPromise;
+              s?.abort();
+              return;
+            }
+
+            if (!res.ok || !res.body) {
+              const s = await sessionPromise;
+              s?.abort();
+              const errData = (await res.json().catch(() => ({}))) as { error?: string };
+              throw new Error(errData.error || `Gagal menghubungi AI (HTTP ${res.status}).`);
+            }
+
+            const session = await sessionPromise;
+            if (session && gen === speakGenRef.current) {
+              activePcmSessionRef.current = session;
+            }
+
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let lineBuf = '';
+            let metaPayload: AiReplyPayload | null = null;
+            let exprGen = 0;
+            let receivedAudio = false;
+            let ttsQuotaHandled = false;
+            let ttsFailedAfterMeta = false;
+            const chunksToCache: Float32Array[] = [];
+
+            const handleLine = (trimmed: string) => {
+              let msg: {
+                meta?: { reply?: string; expression?: ExpressionId; gesture?: LiveGesture };
+                chunk?: string;
+                done?: boolean;
+                ttsSkipped?: boolean;
+                ttsQuota?: { code?: string; retryAfterSec?: number; error?: string };
+                ttsError?: string;
+              };
+              try {
+                msg = JSON.parse(trimmed);
+              } catch {
+                return;
+              }
+
+              if (msg.meta?.reply && !metaPayload) {
+                const reply = msg.meta.reply;
+                const expr = msg.meta.expression || 'happy';
+                const gesture = msg.meta.gesture || 'nod';
+                metaPayload = { reply, expression: expr, gesture };
+
+                setEvents((prev) =>
+                  prev.map((item) =>
+                    item.id === ev.id
+                      ? {
+                          ...item,
+                          status: 'done',
+                          aiReply: reply,
+                          aiExpression: expr,
+                          aiGesture: gesture,
+                        }
+                      : item
+                  )
+                );
+
+                exprGen = applyAiExpression(expr);
+                onTriggerGestureRef.current(gesture);
+                showCaption({
+                  id: `ai-${ev.id}`,
+                  label: `${p.hostName} (AI) · ${ev.user}`,
+                  text: reply,
+                  kind: 'ai',
+                });
+                scheduleNextPrefetch();
+              }
+
+              if (msg.chunk && session && gen === speakGenRef.current) {
+                const samples = session.pushBase64(msg.chunk);
+                if (samples.length > 0) {
+                  receivedAudio = true;
+                  if (metaPayload && metaPayload.reply.trim().length <= 180) {
+                    chunksToCache.push(samples);
+                  }
+                }
+              }
+
+              if (msg.ttsQuota) {
+                ttsQuotaHandled = true;
+                const cooldownSec = Math.max(
+                  15,
+                  Math.min(300, Math.round(msg.ttsQuota.retryAfterSec || 60))
+                );
+                ttsCooldownUntilRef.current = Date.now() + cooldownSec * 1000;
+                setAiError(
+                  `Kuota suara Gemini sedang penuh. Otomatis memakai suara perangkat selama ~${cooldownSec} detik agar suara live tetap berjalan.`
+                );
+              } else if (msg.ttsError) {
+                ttsFailedAfterMeta = true;
+              }
+            };
+
+            while (true) {
+              if (
+                activeProcessIdRef.current !== procId ||
+                gen !== speakGenRef.current ||
+                controller.signal.aborted
+              ) {
+                try {
+                  await reader.cancel();
+                } catch {
+                  // ignore
+                }
+                session?.abort();
+                if (activePcmSessionRef.current === session) {
+                  activePcmSessionRef.current = null;
+                }
+                return;
+              }
+
+              const { value, done } = await reader.read();
+              if (done) break;
+              lineBuf += decoder.decode(value, { stream: true });
+              const lines = lineBuf.split('\n');
+              lineBuf = lines.pop() ?? '';
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (trimmed) handleLine(trimmed);
+              }
+            }
+
+            if (lineBuf.trim()) {
+              handleLine(lineBuf.trim());
+            }
+
+            if (ttsAbortRef.current === controller) {
+              ttsAbortRef.current = null;
+            }
+
+            const resolvedMeta = metaPayload as AiReplyPayload | null;
+            if (!resolvedMeta) {
+              session?.abort();
+              if (activePcmSessionRef.current === session) {
+                activePcmSessionRef.current = null;
+              }
+              throw new Error('Respons streaming AI kosong.');
+            }
+
+            if (receivedAudio && session) {
+              ttsCooldownUntilRef.current = 0;
+              setAiError((prev) =>
+                prev && /kuota (suara|tts) gemini/i.test(prev) ? null : prev
+              );
+              if (chunksToCache.length > 0 && resolvedMeta.reply.trim().length <= 180) {
+                setCachedClientPcm(
+                  aiVoice,
+                  styleDesc,
+                  resolvedMeta.reply,
+                  mergeFloat32Chunks(chunksToCache)
+                );
+              }
+              await session.finish();
+              if (activePcmSessionRef.current === session) {
+                activePcmSessionRef.current = null;
+              }
+            } else {
+              session?.abort();
+              if (activePcmSessionRef.current === session) {
+                activePcmSessionRef.current = null;
+              }
+              if (ttsQuotaHandled || ttsFailedAfterMeta) {
+                const fallbackMs = Math.max(
+                  1400,
+                  Math.min(7000, (resolvedMeta.reply.length * 68) / rate)
+                );
+                await speakWithDeviceTts(resolvedMeta.reply, gen, rate, volume, fallbackMs);
+              } else {
+                await speakText(resolvedMeta.reply);
+              }
+            }
+
+            if (activeProcessIdRef.current === procId && resolvedMeta.expression !== 'neutral') {
+              scheduleExpressionReset(exprGen, 1200);
+            }
+            return;
+          } finally {
+            if (ttsAbortRef.current === controller) {
+              ttsAbortRef.current = null;
+            }
+          }
+        }
+
         const { reply, expression: expr, gesture } = await fetchAiReplyForEvent(ev);
         prefetchMapRef.current.delete(ev.id);
         if (activeProcessIdRef.current !== procId) return;
-
-        const p = personaRef.current;
 
         setEvents((prev) =>
           prev.map((item) =>
@@ -982,14 +1253,7 @@ export function useTikTokLive({
         });
 
         // Pipeline optimization: pre-fetch next queued viewer interaction while current reply speaks
-        if (p.fastReplyMode !== false && p.autoReply && liveModeRef.current === 'ai') {
-          const nextEv = pickNextQueuedEvent(ev.id);
-          if (nextEv && !prefetchMapRef.current.has(nextEv.id)) {
-            void fetchAiReplyForEvent(nextEv).catch(() => {
-              prefetchMapRef.current.delete(nextEv.id);
-            });
-          }
-        }
+        scheduleNextPrefetch();
 
         await speakText(reply);
         if (activeProcessIdRef.current === procId && expr !== 'neutral') {
@@ -1012,11 +1276,13 @@ export function useTikTokLive({
     },
     [
       applyAiExpression,
+      buildRespondRequestBody,
       fetchAiReplyForEvent,
       pickNextQueuedEvent,
       scheduleExpressionReset,
       showCaption,
       speakText,
+      speakWithDeviceTts,
       stopSpeaking,
     ]
   );
@@ -1111,10 +1377,12 @@ export function useTikTokLive({
     processEventWithAi(sorted[0]);
   }, [events, liveMode, persona.autoReply, persona.fastReplyMode, isAiBusy, processEventWithAi]);
 
-  // Stop AI TTS immediately when switching to Human mode
+  // Stop AI TTS immediately when switching to Human mode; warm up AudioContext when entering AI mode
   useEffect(() => {
     if (liveMode === 'human') {
       stopSpeaking();
+    } else {
+      warmUpPcmAudio();
     }
   }, [liveMode, stopSpeaking]);
 
@@ -1246,6 +1514,7 @@ export function useTikTokLive({
   }, [persona.roomKey, serverRevision, enqueueEvent]);
 
   const connectByUsername = useCallback(async (rawUsername: string) => {
+    warmUpPcmAudio();
     const key = personaRef.current.roomKey?.trim();
     const cleaned = rawUsername.trim();
     if (!key || !cleaned) return;
@@ -1315,6 +1584,7 @@ export function useTikTokLive({
 
   const replyManuallyWithAi = useCallback(
     (ev: LiveEvent) => {
+      warmUpPcmAudio();
       void processEventWithAi(ev, { interrupt: true });
     },
     [processEventWithAi]
@@ -1329,6 +1599,7 @@ export function useTikTokLive({
         gesture?: LiveGesture;
       }
     ) => {
+      warmUpPcmAudio();
       const cleaned = rawText.trim();
       if (!cleaned) return;
       const p = personaRef.current;
