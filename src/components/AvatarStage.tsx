@@ -49,6 +49,7 @@ interface AvatarStageProps {
   calibrationStatus?: CalibrationStatus;
   isFullscreen: boolean;
   isSystemPip?: boolean;
+  keepBackgroundRender?: boolean;
   pipShape?: PipShape;
   pipSize?: number;
   isRecording: boolean;
@@ -90,6 +91,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
   calibrationStatus = 'idle',
   isFullscreen,
   isSystemPip = false,
+  keepBackgroundRender = false,
   pipShape = 'normal',
   pipSize = 120,
   isRecording,
@@ -267,6 +269,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
     activeSource,
     sceneLayers,
     sourceAccessories,
+    keepBackgroundRender,
   });
   useEffect(() => {
     propsRef.current = {
@@ -279,6 +282,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
       activeSource,
       sceneLayers,
       sourceAccessories,
+      keepBackgroundRender,
     };
   }, [
     avatar,
@@ -290,6 +294,7 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
     activeSource,
     sceneLayers,
     sourceAccessories,
+    keepBackgroundRender,
   ]);
 
   useEffect(() => {
@@ -301,7 +306,9 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
     if (!ctx) return;
 
     let rafId = 0;
+    let bgTimerId = 0;
     let lastTime = performance.now();
+    let lastRenderedAt = 0;
     let fpsFrames = 0;
     let fpsTime = performance.now();
 
@@ -323,9 +330,9 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
     observer?.observe(container);
     window.addEventListener('resize', resize);
 
-    const frame = (now: number) => {
-      rafId = requestAnimationFrame(frame);
-      const dt = (now - lastTime) / 1000;
+    const renderTick = (now: number) => {
+      lastRenderedAt = now;
+      const dt = Math.min(0.1, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
       const {
@@ -510,10 +517,26 @@ export const AvatarStage: React.FC<AvatarStageProps> = ({
       }
     };
 
-    rafId = requestAnimationFrame(frame);
+    const rafLoop = (now: number) => {
+      rafId = requestAnimationFrame(rafLoop);
+      renderTick(now);
+    };
+
+    rafId = requestAnimationFrame(rafLoop);
+
+    // When minimized behind Android Floating Overlay PiP, requestAnimationFrame pauses;
+    // keep avatar animations & canvas frames updating smoothly via interval fallback.
+    bgTimerId = window.setInterval(() => {
+      if (!propsRef.current.keepBackgroundRender) return;
+      const now = performance.now();
+      if (document.visibilityState === 'hidden' || now - lastRenderedAt >= 48) {
+        renderTick(now);
+      }
+    }, 33);
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (bgTimerId) window.clearInterval(bgTimerId);
       observer?.disconnect();
       window.removeEventListener('resize', resize);
     };

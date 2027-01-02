@@ -48,6 +48,9 @@ interface SettingsModalProps {
   stageCanvasRef?: React.RefObject<HTMLCanvasElement | null>;
   canUseSystemPip?: boolean;
   isSystemPipActive?: boolean;
+  isFloatingOverlaySupported?: boolean;
+  hasOverlayPermission?: boolean;
+  onRequestOverlayPermission?: () => void;
   onEnterSystemPip?: () => void;
   onChangeUiTheme: (themeId: UiThemeId) => void;
   onUpdateTracking: (patch: Partial<TrackingSettings>) => void;
@@ -64,6 +67,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   stageCanvasRef,
   canUseSystemPip = false,
   isSystemPipActive = false,
+  isFloatingOverlaySupported = false,
+  hasOverlayPermission = false,
+  onRequestOverlayPermission,
   onEnterSystemPip,
   onChangeUiTheme,
   onUpdateTracking,
@@ -500,9 +506,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
             </div>
             <p className="leading-relaxed text-[#9AA0AD]">
-              Tampilkan avatar melayang di atas aplikasi lain saat berpindah aplikasi (otomatis di
-              APK Android 8+, atau lewat tombol di bawah pada browser).
+              Tampilkan avatar melayang di atas aplikasi lain yang bisa diseret dan ditempatkan
+              di mana saja (otomatis di APK Android 8+, atau lewat tombol di bawah pada browser).
             </p>
+            {isFloatingOverlaySupported && (
+              <div className="rounded-xl border border-white/8 bg-canvas/70 p-2.5">
+                {hasOverlayPermission ? (
+                  <div className="flex items-center justify-between gap-2 text-[10px]">
+                    <span className="font-semibold text-emerald-300">
+                      Seret Bebas di Atas Aplikasi Lain Aktif
+                    </span>
+                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[9px] font-semibold text-emerald-200">
+                      Diizinkan
+                    </span>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <p className="text-[9.5px] leading-snug text-amber-200/90">
+                      Aktifkan izin overlay mengambang agar PiP bisa diseret bebas ke posisi mana
+                      saja (tidak terkunci di sudut layar).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onRequestOverlayPermission?.()}
+                      className="flex min-h-[28px] w-full items-center justify-center rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 text-[10px] font-semibold text-amber-100 transition-colors hover:bg-amber-500/25 active:scale-[0.98]"
+                    >
+                      Izinkan Tampil di Atas Aplikasi Lain
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => onUpdateTracking({ autoPip: !trackingSettings.autoPip })}
@@ -615,8 +649,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 })}
               </div>
               <p className="text-[9px] leading-snug text-[#8E96A4]">
-                Berlaku untuk jendela PiP di atas aplikasi lain (bisa diperkecil hingga 56px).
-                Preview saat kustomisasi avatar tetap tampil penuh.
+                Berlaku untuk jendela PiP di atas aplikasi lain — dapat diseret dan ditempatkan di
+                mana saja (bisa diperkecil hingga 56px). Preview saat kustomisasi avatar tetap tampil
+                penuh.
               </p>
             </div>
 

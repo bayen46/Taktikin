@@ -1917,6 +1917,7 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
               calibrationStatus={tracker.calibrationStatus}
               isFullscreen={effectiveFullscreen}
               isSystemPip={systemPip.isNativePip}
+              keepBackgroundRender={systemPip.isSystemPipActive}
               pipShape={trackingSettings.pipShape}
               pipSize={trackingSettings.pipSize}
               isRecording={recorder.isRecording}
@@ -2608,6 +2609,9 @@ function StudioApp({ onEnterReceiver }: { onEnterReceiver: (roomKey: string) => 
           stageCanvasRef={canvasRef}
           canUseSystemPip={systemPip.canUseSystemPip}
           isSystemPipActive={systemPip.isSystemPipActive}
+          isFloatingOverlaySupported={systemPip.isFloatingOverlaySupported}
+          hasOverlayPermission={systemPip.hasOverlayPermission}
+          onRequestOverlayPermission={systemPip.requestOverlayPermission}
           onEnterSystemPip={() => void systemPip.toggleSystemPip()}
           onChangeUiTheme={setUiTheme}
           onUpdateTracking={handleUpdateTracking}

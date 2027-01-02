@@ -10,19 +10,24 @@ interface UseSystemPipOptions {
 
 export interface SystemPipController {
   isNativePip: boolean;
+  isNativeOverlay: boolean;
   isBrowserPip: boolean;
   isSystemPipActive: boolean;
   isNativePipSupported: boolean;
+  isFloatingOverlaySupported: boolean;
+  hasOverlayPermission: boolean;
   canUseSystemPip: boolean;
   pipVideoRef: React.RefObject<HTMLVideoElement | null>;
   pipError: string | null;
   clearPipError: () => void;
+  requestOverlayPermission: () => void;
   enterSystemPip: () => Promise<void>;
   exitSystemPip: () => Promise<void>;
   toggleSystemPip: () => Promise<void>;
 }
 
 const OFFSCREEN_PIP_SIZE = 512;
+const OVERLAY_FRAME_SIZE = 200;
 const PIP_MIN_SIZE = 56;
 const PIP_MAX_SIZE = 240;
 const PIP_BASE_SIZE = 120;
@@ -47,11 +52,12 @@ function drawRoundedRectPath(
 
 /**
  * Unified Picture-in-Picture controller that floats the avatar ON TOP of other apps:
- * 1. Android 8+ APK: Uses native Activity Picture-in-Picture via TaktikinNativeBridge
- *    (plus auto-enter when switching away to another app, honoring 1:1 aspect for square/circle).
- * 2. Browsers (Chrome Android, Desktop Chrome/Edge/Safari): Uses canvas.captureStream()
- *    with HTMLVideoElement.requestPictureInPicture() — using an offscreen 512x512 mirror
- *    canvas when square/circle framing or shrunk scale is selected.
+ * 1. Android 8+ APK (Free-Draggable Overlay): Uses WindowManager TYPE_APPLICATION_OVERLAY
+ *    via FloatingPipOverlayService so the user can drag & place the avatar ANYWHERE on screen
+ *    in Normal, Kotak, or Lingkaran shape down to 56dp.
+ * 2. Android 8+ APK (Fallback before overlay permission): Uses native Activity Picture-in-Picture.
+ * 3. Browsers (Chrome Android, Desktop Chrome/Edge/Safari): Uses canvas.captureStream()
+ *    with HTMLVideoElement.requestPictureInPicture().
  */
 export function useSystemPip({
   canvasRef,
@@ -61,26 +67,47 @@ export function useSystemPip({
 }: UseSystemPipOptions): SystemPipController {
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
   const mirrorCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mirrorRafRef = useRef<number>(0);
+  const overlayTimerRef = useRef<number>(0);
   const pipShapeRef = useRef<PipShape>(pipShape);
   const pipSizeRef = useRef<number>(pipSize);
 
   const [isNativePip, setIsNativePip] = useState(false);
+  const [isNativeOverlay, setIsNativeOverlay] = useState(false);
   const [isBrowserPip, setIsBrowserPip] = useState(false);
   const [pipError, setPipError] = useState<string | null>(null);
+  const [hasOverlayPermission, setHasOverlayPermission] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return Boolean(window.TaktikinNativeBridge?.hasOverlayPermission?.());
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     pipShapeRef.current = pipShape;
   }, [pipShape]);
 
   useEffect(() => {
-    pipSizeRef.current = Math.max(PIP_MIN_SIZE, Math.min(PIP_MAX_SIZE, Math.round(pipSize || PIP_BASE_SIZE)));
+    pipSizeRef.current = Math.max(
+      PIP_MIN_SIZE,
+      Math.min(PIP_MAX_SIZE, Math.round(pipSize || PIP_BASE_SIZE))
+    );
   }, [pipSize]);
 
   const stopMirrorLoop = useCallback(() => {
     if (mirrorRafRef.current) {
       cancelAnimationFrame(mirrorRafRef.current);
       mirrorRafRef.current = 0;
+    }
+  }, []);
+
+  const stopOverlayPump = useCallback(() => {
+    if (overlayTimerRef.current) {
+      window.clearInterval(overlayTimerRef.current);
+      overlayTimerRef.current = 0;
     }
   }, []);
 
@@ -174,6 +201,15 @@ export function useSystemPip({
     mirrorRafRef.current = requestAnimationFrame(renderMirror);
   }, [canvasRef, stopMirrorLoop]);
 
+  const isFloatingOverlaySupported = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return typeof window.TaktikinNativeBridge?.startFloatingOverlayPip === 'function';
+    } catch {
+      return false;
+    }
+  })();
+
   const isNativePipSupported = (() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -193,25 +229,135 @@ export function useSystemPip({
     'pictureInPictureEnabled' in document &&
     Boolean(document.pictureInPictureEnabled);
 
-  const canUseSystemPip = isNativePipSupported || isBrowserPipSupported;
-  const isSystemPipActive = isNativePip || isBrowserPip;
+  const canUseSystemPip =
+    isFloatingOverlaySupported || isNativePipSupported || isBrowserPipSupported;
+  const isSystemPipActive = isNativePip || isNativeOverlay || isBrowserPip;
 
-  // Listen for native Android PiP enter/exit events
+  // Pump live JPEG frames from stage canvas to Android FloatingPipOverlayService (~24fps)
+  useEffect(() => {
+    if (!isNativeOverlay || !isFloatingOverlaySupported) {
+      stopOverlayPump();
+      return;
+    }
+
+    const pushFrame = () => {
+      const bridge = window.TaktikinNativeBridge;
+      const src = canvasRef.current;
+      if (!bridge?.pushOverlayFrame || !src || src.width === 0 || src.height === 0) {
+        return;
+      }
+
+      if (!overlayCanvasRef.current) {
+        overlayCanvasRef.current = document.createElement('canvas');
+      }
+      const dst = overlayCanvasRef.current;
+      const shape = pipShapeRef.current;
+      const targetW =
+        shape === 'circle' || shape === 'square'
+          ? OVERLAY_FRAME_SIZE
+          : Math.round(OVERLAY_FRAME_SIZE * 0.75);
+      const targetH = OVERLAY_FRAME_SIZE;
+      if (dst.width !== targetW || dst.height !== targetH) {
+        dst.width = targetW;
+        dst.height = targetH;
+      }
+
+      const ctx = dst.getContext('2d', { alpha: false });
+      if (!ctx) return;
+
+      ctx.fillStyle = '#0F1115';
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      if (shape === 'circle' || shape === 'square') {
+        const sSide = Math.min(src.width, src.height);
+        const sx = (src.width - sSide) * 0.5;
+        const sy = Math.max(0, (src.height - sSide) * 0.28);
+        ctx.drawImage(src, sx, sy, sSide, sSide, 0, 0, targetW, targetH);
+      } else {
+        const srcAspect = src.width / src.height;
+        const dstAspect = targetW / targetH;
+        let drawW = targetW;
+        let drawH = targetH;
+        let dx = 0;
+        let dy = 0;
+        if (srcAspect > dstAspect) {
+          drawH = targetW / srcAspect;
+          dy = (targetH - drawH) * 0.5;
+        } else {
+          drawW = targetH * srcAspect;
+          dx = (targetW - drawW) * 0.5;
+        }
+        ctx.drawImage(src, 0, 0, src.width, src.height, dx, dy, drawW, drawH);
+      }
+
+      try {
+        const dataUrl = dst.toDataURL('image/jpeg', 0.8);
+        bridge.pushOverlayFrame(dataUrl);
+      } catch {
+        // ignore transient canvas export errors
+      }
+    };
+
+    pushFrame();
+    overlayTimerRef.current = window.setInterval(pushFrame, 42);
+
+    return () => {
+      stopOverlayPump();
+    };
+  }, [isNativeOverlay, isFloatingOverlaySupported, canvasRef, stopOverlayPump]);
+
+  // Listen for native Android PiP, Floating Overlay, and Overlay Permission events
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const handler = (inPip: boolean) => {
+
+    const pipHandler = (inPip: boolean) => {
       setIsNativePip(Boolean(inPip));
       if (inPip) setPipError(null);
     };
-    window.__taktikinOnNativePipChange = handler;
+    const overlayHandler = (active: boolean) => {
+      setIsNativeOverlay(Boolean(active));
+      if (active) setPipError(null);
+    };
+    const permHandler = (granted: boolean) => {
+      setHasOverlayPermission(Boolean(granted));
+      if (granted) setPipError(null);
+    };
+
+    window.__taktikinOnNativePipChange = pipHandler;
+    window.__taktikinOnNativeOverlayChange = overlayHandler;
+    window.__taktikinOnOverlayPermissionResult = permHandler;
+
+    const syncPermission = () => {
+      try {
+        const bridge = window.TaktikinNativeBridge;
+        if (bridge?.hasOverlayPermission) {
+          setHasOverlayPermission(Boolean(bridge.hasOverlayPermission()));
+        }
+        if (bridge?.isFloatingOverlayActive) {
+          setIsNativeOverlay(Boolean(bridge.isFloatingOverlayActive()));
+        }
+      } catch {
+        // ignore
+      }
+    };
+    syncPermission();
+    window.addEventListener('focus', syncPermission);
+
     return () => {
-      if (window.__taktikinOnNativePipChange === handler) {
+      window.removeEventListener('focus', syncPermission);
+      if (window.__taktikinOnNativePipChange === pipHandler) {
         delete window.__taktikinOnNativePipChange;
+      }
+      if (window.__taktikinOnNativeOverlayChange === overlayHandler) {
+        delete window.__taktikinOnNativeOverlayChange;
+      }
+      if (window.__taktikinOnOverlayPermissionResult === permHandler) {
+        delete window.__taktikinOnOverlayPermissionResult;
       }
     };
   }, []);
 
-  // Sync Auto PiP preference to native Android Activity (for onUserLeaveHint & Android 12+ auto-enter)
+  // Sync Auto PiP preference to native Android Activity
   useEffect(() => {
     try {
       window.TaktikinNativeBridge?.setSystemPipAuto?.(Boolean(autoPipEnabled));
@@ -220,23 +366,29 @@ export function useSystemPip({
     }
   }, [autoPipEnabled]);
 
-  // Sync PiP aspect ratio to native Android Activity so auto-enter uses 1:1 for square/circle
+  // Sync PiP shape & size to native Android Activity (both Overlay & fallback System PiP)
   useEffect(() => {
+    const clamped = Math.max(
+      PIP_MIN_SIZE,
+      Math.min(PIP_MAX_SIZE, Math.round(pipSize || PIP_BASE_SIZE))
+    );
     try {
       const bridge = window.TaktikinNativeBridge;
-      if (!bridge || typeof bridge.setPipAspectRatio !== 'function') return;
-      if (pipShape === 'square' || pipShape === 'circle') {
-        bridge.setPipAspectRatio(1, 1);
-      } else {
-        const rect = canvasRef.current?.getBoundingClientRect();
-        const w = rect && rect.width > 0 ? Math.round(rect.width) : 3;
-        const h = rect && rect.height > 0 ? Math.round(rect.height) : 4;
-        bridge.setPipAspectRatio(w, h);
+      bridge?.setPipConfig?.(pipShape, clamped);
+      if (bridge && typeof bridge.setPipAspectRatio === 'function') {
+        if (pipShape === 'square' || pipShape === 'circle') {
+          bridge.setPipAspectRatio(1, 1);
+        } else {
+          const rect = canvasRef.current?.getBoundingClientRect();
+          const w = rect && rect.width > 0 ? Math.round(rect.width) : 3;
+          const h = rect && rect.height > 0 ? Math.round(rect.height) : 4;
+          bridge.setPipAspectRatio(w, h);
+        }
       }
     } catch {
       // ignore if native bridge is unavailable
     }
-  }, [pipShape, canvasRef]);
+  }, [pipShape, pipSize, canvasRef]);
 
   // Listen for browser video PiP enter/exit events & clean up captured stream tracks
   useEffect(() => {
@@ -269,8 +421,25 @@ export function useSystemPip({
 
   const clearPipError = useCallback(() => setPipError(null), []);
 
+  const requestOverlayPermission = useCallback(() => {
+    try {
+      window.TaktikinNativeBridge?.requestOverlayPermission?.();
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const exitSystemPip = useCallback(async () => {
     stopMirrorLoop();
+    stopOverlayPump();
+    if (isNativeOverlay) {
+      try {
+        window.TaktikinNativeBridge?.stopFloatingOverlayPip?.();
+      } catch {
+        // ignore
+      }
+      setIsNativeOverlay(false);
+    }
     if (typeof document !== 'undefined' && document.pictureInPictureElement) {
       try {
         await document.exitPictureInPicture();
@@ -279,7 +448,7 @@ export function useSystemPip({
       }
     }
     setIsBrowserPip(false);
-  }, [stopMirrorLoop]);
+  }, [isNativeOverlay, stopMirrorLoop, stopOverlayPump]);
 
   const enterSystemPip = useCallback(async () => {
     setPipError(null);
@@ -287,7 +456,30 @@ export function useSystemPip({
     const activeShape = pipShapeRef.current;
     const activeSize = pipSizeRef.current;
 
-    // 1. Prefer true native Android 8+ PiP over all apps inside APK
+    // 1. Prefer freely draggable Android Floating Overlay over all other apps inside APK
+    if (isFloatingOverlaySupported) {
+      try {
+        const result = window.TaktikinNativeBridge?.startFloatingOverlayPip?.(
+          activeShape,
+          activeSize,
+          true
+        );
+        if (result === 'started') {
+          setIsNativeOverlay(true);
+          return;
+        }
+        if (result === 'permission_required') {
+          setPipError(
+            'Aktifkan izin "Tampilkan di atas aplikasi lain" untuk Taktikin agar PiP bisa diseret bebas ke mana saja.'
+          );
+          return;
+        }
+      } catch {
+        // fall through to OS PiP fallback if needed
+      }
+    }
+
+    // 2. Fallback to Android OS Picture-in-Picture if overlay bridge isn't available
     if (isNativePipSupported) {
       try {
         let w = 1;
@@ -306,7 +498,7 @@ export function useSystemPip({
       }
     }
 
-    // 2. Browser Video PiP (floats over other apps/windows on Chrome Android, Chrome/Edge Desktop, Safari)
+    // 3. Browser Video PiP (floats over other apps/windows on Chrome Android, Chrome/Edge Desktop, Safari)
     const vid = pipVideoRef.current;
     if (!canvas || !vid || !isBrowserPipSupported || typeof canvas.captureStream !== 'function') {
       setPipError(
@@ -316,7 +508,6 @@ export function useSystemPip({
     }
 
     try {
-      // Clean up any stale stream before starting a fresh one
       stopMirrorLoop();
       const prevStream = vid.srcObject as MediaStream | null;
       prevStream?.getTracks().forEach((track) => track.stop());
@@ -362,25 +553,40 @@ export function useSystemPip({
         'PiP diblokir perangkat/browser. Pastikan izin Picture-in-Picture aktif di pengaturan.'
       );
     }
-  }, [canvasRef, isNativePipSupported, isBrowserPipSupported, startMirrorLoop, stopMirrorLoop]);
+  }, [
+    canvasRef,
+    isFloatingOverlaySupported,
+    isNativePipSupported,
+    isBrowserPipSupported,
+    startMirrorLoop,
+    stopMirrorLoop,
+  ]);
 
   const toggleSystemPip = useCallback(async () => {
-    if (isBrowserPip || (typeof document !== 'undefined' && document.pictureInPictureElement)) {
+    if (
+      isNativeOverlay ||
+      isBrowserPip ||
+      (typeof document !== 'undefined' && document.pictureInPictureElement)
+    ) {
       await exitSystemPip();
       return;
     }
     await enterSystemPip();
-  }, [isBrowserPip, enterSystemPip, exitSystemPip]);
+  }, [isNativeOverlay, isBrowserPip, enterSystemPip, exitSystemPip]);
 
   return {
     isNativePip,
+    isNativeOverlay,
     isBrowserPip,
     isSystemPipActive,
     isNativePipSupported,
+    isFloatingOverlaySupported,
+    hasOverlayPermission,
     canUseSystemPip,
     pipVideoRef,
     pipError,
     clearPipError,
+    requestOverlayPermission,
     enterSystemPip,
     exitSystemPip,
     toggleSystemPip,

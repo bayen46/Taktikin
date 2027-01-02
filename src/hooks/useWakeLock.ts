@@ -17,8 +17,21 @@ declare global {
       setSystemPipAuto?: (enabled: boolean) => void;
       setPipAspectRatio?: (width: number, height: number) => void;
       enterSystemPip?: (width: number, height: number) => boolean;
+      hasOverlayPermission?: () => boolean;
+      requestOverlayPermission?: () => void;
+      isFloatingOverlayActive?: () => boolean;
+      setPipConfig?: (shape: string, sizeDp: number) => void;
+      startFloatingOverlayPip?: (
+        shape: string,
+        sizeDp: number,
+        minimizeApp: boolean
+      ) => 'started' | 'permission_required' | string;
+      stopFloatingOverlayPip?: () => void;
+      pushOverlayFrame?: (base64Payload: string) => void;
     };
     __taktikinOnNativePipChange?: (isInPip: boolean) => void;
+    __taktikinOnNativeOverlayChange?: (active: boolean) => void;
+    __taktikinOnOverlayPermissionResult?: (granted: boolean) => void;
   }
 }
 
